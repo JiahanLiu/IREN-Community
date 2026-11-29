@@ -11,7 +11,7 @@ A React-based financial analysis tool for IREN stock valuation. This application
   - IREN Cloud sites with GPU deployment and datacenter cost analysis
 - **GPU Pricing**: Configurable pricing for various GPU types (GB300, B200, B300, MI350X)
 - **Contract Gap Analysis**: Model improvements in contract negotiations relative to Nebius benchmarks
-- **Pre-configured Sites**: Includes default configurations for Prince George, Mackenzie + Canal Flats, Horizon 1-10, and Sweetwater sites
+- **Pre-configured Sites**: Includes default configurations for Prince George, Mackenzie, Canal Flats, Horizon 1-10, and Sweetwater sites
 
 ## Local Development
 

@@ -74,7 +74,8 @@ function IRENCloudSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, up
   };
 
   const handleNumberBlur = (field, value, defaultValue = 0) => {
-    update(field, value === '' ? defaultValue : parseFloat(value) || defaultValue);
+    const parsed = parseFloat(value);
+    update(field, value === '' || Number.isNaN(parsed) ? defaultValue : parsed);
   };
 
   const handleGpuChange = (gpuType, value) => {
@@ -448,6 +449,20 @@ function IRENCloudSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, up
               value={site.data.debtYears ?? 5}
               onChange={(e) => handleNumberChange('debtYears', e.target.value)}
               onBlur={(e) => handleNumberBlur('debtYears', e.target.value, 1)}
+            />
+          </div>
+
+          <div className="input-row">
+            <label>Percentage of Year Operational (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              aria-label="Percentage of Year Operational (%)"
+              value={site.data.operationalPercent ?? 100}
+              onChange={(e) => handleNumberChange('operationalPercent', e.target.value)}
+              onBlur={(e) => handleNumberBlur('operationalPercent', e.target.value, 100)}
             />
           </div>
 

@@ -14,6 +14,9 @@ import {
   DEFAULT_GPU_PRICES,
   DEFAULT_GPU_HOURLY_RATES,
   BASE_2025_SHARES,
+  BTC_NET_PROFIT_MARGIN,
+  formatScenarioName,
+  getBtcRevenue,
   getCurrentSharesFromDilution
 } from './constants/defaults';
 import { buildScenarioSites } from './constants/sites';
@@ -315,6 +318,7 @@ function App() {
         revenuePerMW: 1.83,
         dcCostPerMW: 15,
         dcLifetime: 20,
+        operationalPercent: 100,
       },
       'Hyperscaler IaaS': {
         loadInputMode: 'total',
@@ -336,6 +340,7 @@ function App() {
         interestRate: 7,
         debtYears: 5,
         residualValue: 0,
+        operationalPercent: 100,
         autoCalculateRevenue: false,
       },
       'IREN Cloud': {
@@ -360,6 +365,7 @@ function App() {
         interestRate: 7,
         debtYears: 5,
         residualValue: 0,
+        operationalPercent: 100,
         autoCalculateRevenue: true,
       }
     };
@@ -376,29 +382,45 @@ function App() {
 
   // Helper to calculate site profit using imported utility
   const getSiteProfit = (site) => calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates);
-  const getSiteSizeMW = (site) => {
-    const sizeValue = Number(site.data.sizeValue ?? site.data.totalLoadValue) || 0;
-    const sizeUnit = site.data.sizeUnit ?? site.data.totalLoadUnit ?? 'MW';
-    return sizeUnit === 'GW' ? sizeValue * 1000 : sizeValue;
+  const getSiteItLoadMW = (site) => {
+    const data = site.data || {};
+    if (data.loadInputMode === 'direct') {
+      const itLoadValue = Number(data.itLoad) || 0;
+      return data.itLoadUnit === 'GW' ? itLoadValue * 1000 : itLoadValue;
+    }
+    const sizeValue = Number(data.sizeValue ?? data.totalLoadValue) || 0;
+    const sizeUnit = data.sizeUnit ?? data.totalLoadUnit ?? 'MW';
+    const totalLoadMW = sizeUnit === 'GW' ? sizeValue * 1000 : sizeValue;
+    return totalLoadMW / (data.pue || 1);
   };
 
   const activeSites = sites;
+
+  const btcRevenue = getBtcRevenue(selectedScenario);
+  const btcNetProfit = btcRevenue * BTC_NET_PROFIT_MARGIN / 100;
+
+  // Calculate total ARR (full-year site revenue before operational percent; excludes BTC)
+  const totalArr = activeSites.reduce((sum, site) => {
+    const result = getSiteProfit(site);
+    return sum + (result.arr || 0);
+  }, 0);
 
   // Calculate total annual revenue
   const totalAnnualRevenue = activeSites.reduce((sum, site) => {
     const result = getSiteProfit(site);
     return sum + result.revenue;
-  }, 0);
+  }, 0) + btcRevenue;
 
   // Calculate total net profits
   const totalNetProfit = activeSites.reduce((sum, site) => {
     const result = getSiteProfit(site);
     return sum + result.netProfit;
   }, 0);
+  const totalEarnings = totalNetProfit + btcNetProfit;
 
   // Calculate active site capacity
   const totalActiveMW = activeSites.reduce((sum, site) => (
-    site.enabled ? sum + getSiteSizeMW(site) : sum
+    site.enabled ? sum + getSiteItLoadMW(site) : sum
   ), 0);
 
   // Calculate pre-tax net profits
@@ -411,9 +433,10 @@ function App() {
 
   // Calculate net profit after taxes
   const netProfit = preTaxNetProfits - taxes;
+  const totalNetProfitWithBtc = netProfit + btcNetProfit;
 
   // Calculate market cap
-  const marketCap = netProfit * (peRatio || 0);
+  const marketCap = totalNetProfitWithBtc * (peRatio || 0);
 
   // Calculate shares
   const fullyDilutedShares = useDirectSharesInput
@@ -422,7 +445,7 @@ function App() {
 
   // Calculate share price
   const sharePrice = fullyDilutedShares > 0 ? marketCap / fullyDilutedShares : 0;
-  const selectedScenarioName = customScenarios.find(scenario => scenario.id === selectedScenario)?.name ?? selectedScenario;
+  const selectedScenarioName = customScenarios.find(scenario => scenario.id === selectedScenario)?.name ?? formatScenarioName(selectedScenario);
 
   return (
     <div className="app">
@@ -441,54 +464,17 @@ function App() {
           {scenariosOpen && (
             <div className="accordion-content">
               <div className="scenario-buttons-container">
-            <button
-              onClick={() => loadScenario('2025')}
-              className={`scenario-btn ${selectedScenario === '2025' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2025</div>
-              </div>
-            </button>
-            <button
-              onClick={() => loadScenario('2026')}
-              className={`scenario-btn ${selectedScenario === '2026' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2026</div>
-              </div>
-            </button>
-            <button
-              onClick={() => loadScenario('2027')}
-              className={`scenario-btn ${selectedScenario === '2027' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2027</div>
-              </div>
-            </button>
-            <button
-              onClick={() => loadScenario('2028')}
-              className={`scenario-btn ${selectedScenario === '2028' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2028</div>
-              </div>
-            </button>
-            <button
-              onClick={() => loadScenario('2029')}
-              className={`scenario-btn ${selectedScenario === '2029' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2029</div>
-              </div>
-            </button>
-            <button
-              onClick={() => loadScenario('2030')}
-              className={`scenario-btn ${selectedScenario === '2030' ? 'selected' : ''}`}
-            >
-              <div>
-                <div>2030</div>
-              </div>
-            </button>
+            {Object.keys(DEFAULT_SCENARIO_PARAMS).sort().map(scenarioId => (
+              <button
+                key={scenarioId}
+                onClick={() => loadScenario(scenarioId)}
+                className={`scenario-btn ${selectedScenario === scenarioId ? 'selected' : ''}`}
+              >
+                <div>
+                  <div>{formatScenarioName(scenarioId)}</div>
+                </div>
+              </button>
+            ))}
 
             {/* Custom Scenarios */}
             {customScenarios.map(scenario => (
@@ -583,16 +569,20 @@ function App() {
               <div className="result-value">{formatValue(marketCap)}</div>
             </div>
             <div className="result-item">
+              <label>AI ARR</label>
+              <div className="result-value">{formatValue(totalArr, '$', '/yr')}</div>
+            </div>
+            <div className="result-item">
               <label>Annual Revenue</label>
               <div className="result-value">{formatValue(totalAnnualRevenue, '$', '/yr')}</div>
             </div>
             <div className="result-item">
-              <label>Earnings before Tax, SG&A</label>
-              <div className="result-value">{formatValue(totalNetProfit, '$', '/yr')}</div>
+              <label>Earnings - Tax, SG&A</label>
+              <div className="result-value">{formatValue(totalEarnings, '$', '/yr')}</div>
             </div>
             <div className="result-item">
               <label>MWs Active</label>
-              <div className="result-value">{totalActiveMW.toLocaleString()}MW</div>
+              <div className="result-value">{Math.round(totalActiveMW).toLocaleString()}MW</div>
             </div>
           </div>
 
@@ -606,9 +596,12 @@ function App() {
                 </div>
               );
             })}
+            {btcRevenue > 0 && (
+              <div>BTC: {formatValue(btcRevenue)}/yr</div>
+            )}
             <div className="calc-steps-total">Total Annual Revenue = {formatValue(totalAnnualRevenue)}/yr</div>
 
-            <div className="calc-steps-section-header calc-steps-section-header-margin">Earnings before Tax, SG&A Split:</div>
+            <div className="calc-steps-section-header calc-steps-section-header-margin">Earnings - Tax, SG&A Split:</div>
             {activeSites.filter(site => site.enabled).map(site => {
               const result = getSiteProfit(site);
               return (
@@ -617,15 +610,26 @@ function App() {
                 </div>
               );
             })}
-            <div className="calc-steps-total">Total Earnings before Tax, SG&A = {formatValue(totalNetProfit)}/yr</div>
+            {btcRevenue > 0 && (
+              <div>BTC: {formatValue(btcNetProfit)}/yr</div>
+            )}
+            <div className="calc-steps-total">Total Earnings - Tax, SG&A = {formatValue(totalEarnings)}/yr</div>
 
             <div className="calc-steps-section-header calc-steps-section-header-margin">Net Profit and Share Price Calculations:</div>
-            <div>Pre-tax Net Profits = Earnings before Tax, SG&A - SG&A = {formatValue(totalNetProfit)} - {formatValue(sgaExpense)} = {formatValue(preTaxNetProfits)}</div>
+            <div>Pre-tax Net Profits = Earnings - Tax, SG&A - SG&A = {formatValue(totalNetProfit)} - {formatValue(sgaExpense)} = {formatValue(preTaxNetProfits)}</div>
             <div>Corporate Tax = Pre-tax Net Profits × Corporate Tax Rate = {formatValue(preTaxNetProfits)} × {corporateTaxRate}% = {formatValue(corporateTax)}</div>
             <div>Tax Abatement and Tax Loss Realization = Corporate Tax × Tax Abatement and Tax Loss Realization Rate = {formatValue(corporateTax)} × {taxAbatementRate}% = {formatValue(taxAbatement)}</div>
             <div>Taxes = Corporate Tax - Tax Abatement and Tax Loss Realization = {formatValue(corporateTax)} - {formatValue(taxAbatement)} = {formatValue(taxes)}</div>
             <div>Net Profit = Pre-tax Net Profits - Taxes = {formatValue(preTaxNetProfits)} - {formatValue(taxes)} = {formatValue(netProfit)}</div>
-            <div>Market Cap = Net Profit × P/E Ratio = {formatValue(netProfit)} × {peRatio} = {formatValue(marketCap)}</div>
+            {btcRevenue > 0 && (
+              <>
+                <div>BTC Net Profit = BTC Revenue × {BTC_NET_PROFIT_MARGIN}% = {formatValue(btcRevenue)} × {BTC_NET_PROFIT_MARGIN}% = {formatValue(btcNetProfit)} (50% net profit margin because ASIC + GPU paid with dilution)</div>
+                <div>Total Net Profit = Net Profit + BTC Net Profit = {formatValue(netProfit)} + {formatValue(btcNetProfit)} = {formatValue(totalNetProfitWithBtc)}</div>
+              </>
+            )}
+            <div>
+              Market Cap = {btcRevenue > 0 ? 'Total Net Profit' : 'Net Profit'} × P/E Ratio = {formatValue(btcRevenue > 0 ? totalNetProfitWithBtc : netProfit)} × {peRatio} = {formatValue(marketCap)}
+            </div>
             <div>Share Price = Market Cap / Fully Diluted Shares = {formatValue(marketCap)} / {formatShares(fullyDilutedShares)} = ${(Number(sharePrice) || 0).toFixed(2)}</div>
           </div>
         </div>

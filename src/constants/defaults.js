@@ -68,12 +68,19 @@ export const getCurrentSharesFromDilution = (dilutionPercentage) =>
 
 export const DEFAULT_SCENARIO_PARAMS = {
   '2025': { peRatio: 50, dilutionPercentage: 0 },
-  '2026': { peRatio: 40, dilutionPercentage: 10 },
-  '2027': { peRatio: 35, dilutionPercentage: 20 },
-  '2028': { peRatio: 30, dilutionPercentage: 30 },
+  '2026': { peRatio: 80, dilutionPercentage: 20.3 },
+  '2027': { peRatio: 35, dilutionPercentage: 30 },
+  '2028': { peRatio: 30, dilutionPercentage: 35 },
   '2029': { peRatio: 25, dilutionPercentage: 40 },
   '2030': { peRatio: 20, dilutionPercentage: 40 }
 };
+
+export const formatScenarioName = (scenarioId) =>
+  /^\d{4}$/.test(scenarioId) ? `CY${scenarioId}` : scenarioId;
+
+export const BTC_REVENUE_BY_SCENARIO = { '2025': 756.81, '2026': 219 }; // $M
+export const BTC_NET_PROFIT_MARGIN = 50; // percentage
+export const getBtcRevenue = (scenarioId) => BTC_REVENUE_BY_SCENARIO[scenarioId] || 0;
 
 // Time constants
 export const HOURS_PER_YEAR = 24 * 365; // 8760 hours

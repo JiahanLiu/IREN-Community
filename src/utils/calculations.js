@@ -35,7 +35,7 @@ export const calculateColocationProfit = (data) => {
   steps.push(`DC Depreciation: $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
 
   const netProfit = revenue - dcDepreciation;
-  steps.push(`Earnings before Tax, SG&A: $${revenue.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+  steps.push(`Earnings - Tax, SG&A: $${revenue.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
 
   // Calculate Positive Cashflow Years (out of 20 years)
   // Formula: (Revenue * 20 - DC Cost) / (Revenue * 20) * 20
@@ -199,7 +199,7 @@ export const calculateHyperscalerProfit = (data, gpuPrices, gpuHourlyRates) => {
   steps.push(`GPU Residual Value/yr: $${residualValue.toFixed(2)}M / ${data.contractYears} yrs = $${residualValuePerYear.toFixed(2)}M/yr`);
 
   const netProfit = ebitdaPerYear - gpuDepreciation - dcDepreciation - interestPerYear + residualValuePerYear;
-  steps.push(`Earnings before Tax, SG&A: $${ebitdaPerYear.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${interestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+  steps.push(`Earnings - Tax, SG&A: $${ebitdaPerYear.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${interestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
 
   // Calculate annual revenue (divide total contract revenue by contract years)
   const annualRevenue = revenue / (data.contractYears || 1);
@@ -331,7 +331,7 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
   steps.push(`GPU Residual Value/yr: $${residualValue.toFixed(2)}M / ${(data.gpuUsefulLife || 1)} yrs = $${residualValuePerYear.toFixed(2)}M/yr`);
 
   const netProfit = ebitda - gpuDepreciation - dcDepreciation - averageInterestPerYear + residualValuePerYear;
-  steps.push(`Earnings before Tax, SG&A: $${ebitda.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${averageInterestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+  steps.push(`Earnings - Tax, SG&A: $${ebitda.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${averageInterestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
 
   // Calculate Positive Cashflow Years (out of 20 years)
   // Formula: (EBITDA * 20 - GPU Cost * 4 - DC Cost - Total Interest * 4) / (EBITDA * 20) * 20
@@ -374,6 +374,52 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
 };
 
 /**
+ * Scale annual revenue and earnings by the share of the year a site is operational.
+ * 20-year cashflow and payback metrics stay at full-year steady state.
+ * @param {Object} result - Full-year calculation result
+ * @param {Object} data - Site data
+ * @returns {Object} Result with scaled revenue and netProfit
+ */
+export const applyOperationalPercent = (result, data) => {
+  const operationalPercent = data?.operationalPercent ?? 100;
+  const fraction = operationalPercent / 100;
+  const fullRevenue = result.revenue || 0;
+  const fullNetProfit = result.netProfit || 0;
+  const scaledRevenue = fullRevenue * fraction;
+  const scaledNetProfit = fullNetProfit * fraction;
+
+  if (operationalPercent === 100) {
+    return {
+      ...result,
+      arr: fullRevenue,
+      revenue: scaledRevenue,
+      netProfit: scaledNetProfit,
+    };
+  }
+
+  const operationalSteps = [
+    `Percentage of Year Operational: ${operationalPercent}%`,
+    `Annual Revenue: $${fullRevenue.toFixed(2)}M × ${operationalPercent}% = $${scaledRevenue.toFixed(2)}M`,
+    `Earnings - Tax, SG&A: $${fullNetProfit.toFixed(2)}M × ${operationalPercent}% = $${scaledNetProfit.toFixed(2)}M/yr`,
+  ];
+  const steps = [...(result.steps || [])];
+  const dividerIndex = steps.indexOf('--- Positive Cashflow ---');
+  if (dividerIndex === -1) {
+    steps.push(...operationalSteps);
+  } else {
+    steps.splice(dividerIndex, 0, ...operationalSteps);
+  }
+
+  return {
+    ...result,
+    arr: fullRevenue,
+    revenue: scaledRevenue,
+    netProfit: scaledNetProfit,
+    steps,
+  };
+};
+
+/**
  * Calculate net profit for a site based on its type
  * @param {Object} site - Site object with type and data
  * @param {Object} gpuPrices - GPU price data
@@ -381,14 +427,18 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
  * @returns {Object} Result with netProfit, revenue, steps, and paybackYears
  */
 export const calculateSiteNetProfit = (site, gpuPrices, gpuHourlyRates) => {
-  if (!site.enabled) return { netProfit: 0, revenue: 0, steps: [], paybackYears: 0, totalCashflow20yr: 0, itLoad: 0, paybackPeriod: 0 };
+  if (!site.enabled) return { netProfit: 0, revenue: 0, arr: 0, steps: [], paybackYears: 0, totalCashflow20yr: 0, itLoad: 0, paybackPeriod: 0 };
 
+  let result;
   if (site.type === 'Colocation') {
-    return calculateColocationProfit(site.data);
+    result = calculateColocationProfit(site.data);
   } else if (site.type === 'Hyperscaler IaaS') {
-    return calculateHyperscalerProfit(site.data, gpuPrices, gpuHourlyRates);
+    result = calculateHyperscalerProfit(site.data, gpuPrices, gpuHourlyRates);
   } else if (site.type === 'IREN Cloud') {
-    return calculateIRENCloudProfit(site.data, gpuPrices);
+    result = calculateIRENCloudProfit(site.data, gpuPrices);
+  } else {
+    return { netProfit: 0, revenue: 0, arr: 0, steps: [], paybackYears: 0, totalCashflow20yr: 0, itLoad: 0, paybackPeriod: 0 };
   }
-  return { netProfit: 0, revenue: 0, steps: [], paybackYears: 0, totalCashflow20yr: 0, itLoad: 0, paybackPeriod: 0 };
+
+  return applyOperationalPercent(result, site.data);
 };

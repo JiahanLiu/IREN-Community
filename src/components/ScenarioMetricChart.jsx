@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { DEFAULT_SCENARIO_PARAMS, getCurrentSharesFromDilution } from '../constants/defaults';
+import { BTC_NET_PROFIT_MARGIN, DEFAULT_SCENARIO_PARAMS, formatScenarioName, getBtcRevenue, getCurrentSharesFromDilution } from '../constants/defaults';
 import { buildScenarioSites } from '../constants/sites';
 import { calculateSiteNetProfit } from '../utils/calculations';
 import { formatValue } from '../utils/formatters';
@@ -9,7 +9,7 @@ const METRICS = {
   sharePrice: { label: 'Share price', formatter: value => `$${value.toFixed(2)}` },
   marketCap: { label: 'Market cap', formatter: value => formatValue(value) },
   annualRevenue: { label: 'Annual revenue', formatter: value => formatValue(value, '$', '/yr') },
-  earningsBeforeTaxSga: { label: 'Earnings before Tax, SG&A', formatter: value => formatValue(value, '$', '/yr') },
+  earningsBeforeTaxSga: { label: 'Earnings - Tax, SG&A', formatter: value => formatValue(value, '$', '/yr') },
   activeMW: { label: 'MWs Active', formatter: value => `${Math.round(value).toLocaleString()}MW` },
 };
 
@@ -33,10 +33,16 @@ const Y_AXIS_OPTIONS = [
 const getScenarioCurrentShares = (params = {}) =>
   params.currentShares ?? getCurrentSharesFromDilution(params.dilutionPercentage);
 
-const getSiteSizeMW = (site) => {
-  const sizeValue = Number(site.data.sizeValue ?? site.data.totalLoadValue) || 0;
-  const sizeUnit = site.data.sizeUnit ?? site.data.totalLoadUnit ?? 'MW';
-  return sizeUnit === 'GW' ? sizeValue * 1000 : sizeValue;
+const getSiteItLoadMW = (site) => {
+  const data = site.data || {};
+  if (data.loadInputMode === 'direct') {
+    const itLoadValue = Number(data.itLoad) || 0;
+    return data.itLoadUnit === 'GW' ? itLoadValue * 1000 : itLoadValue;
+  }
+  const sizeValue = Number(data.sizeValue ?? data.totalLoadValue) || 0;
+  const sizeUnit = data.sizeUnit ?? data.totalLoadUnit ?? 'MW';
+  const totalLoadMW = sizeUnit === 'GW' ? sizeValue * 1000 : sizeValue;
+  return totalLoadMW / (data.pue || 1);
 };
 
 const getDomain = (values) => {
@@ -73,21 +79,25 @@ function ScenarioMetricChart({
   const chartData = useMemo(() => {
     return Object.keys(DEFAULT_SCENARIO_PARAMS).sort().map((scenarioId) => {
       const sites = buildScenarioSites(scenarioId, gpuHourlyRates);
+      const btcRevenue = getBtcRevenue(scenarioId);
       const annualRevenue = sites.reduce((sum, site) => (
         sum + calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates).revenue
-      ), 0);
-      const earningsBeforeTaxSga = sites.reduce((sum, site) => (
+      ), 0) + btcRevenue;
+      const siteEarnings = sites.reduce((sum, site) => (
         sum + calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates).netProfit
       ), 0);
+      const btcNetProfit = btcRevenue * BTC_NET_PROFIT_MARGIN / 100;
+      const earningsBeforeTaxSga = siteEarnings + btcNetProfit;
       const activeMW = sites.reduce((sum, site) => (
-        site.enabled ? sum + getSiteSizeMW(site) : sum
+        site.enabled ? sum + getSiteItLoadMW(site) : sum
       ), 0);
       const params = scenarioParameters[scenarioId] || DEFAULT_SCENARIO_PARAMS[scenarioId];
-      const preTaxNetProfits = earningsBeforeTaxSga - (sgaExpense || 0);
+      const preTaxNetProfits = siteEarnings - (sgaExpense || 0);
       const corporateTax = preTaxNetProfits * ((corporateTaxRate || 0) / 100);
       const taxAbatement = corporateTax * ((taxAbatementRate || 0) / 100);
       const netProfit = preTaxNetProfits - (corporateTax - taxAbatement);
-      const marketCap = netProfit * (params.peRatio || 0);
+      const totalNetProfitWithBtc = netProfit + btcNetProfit;
+      const marketCap = totalNetProfitWithBtc * (params.peRatio || 0);
       const fullyDilutedShares = useDirectSharesInput
         ? (directShares || 0)
         : getScenarioCurrentShares(params);
@@ -177,7 +187,7 @@ function ScenarioMetricChart({
                 <g key={tick}>
                   <line x1={scaleX(tick)} x2={scaleX(tick)} y1={margin.top + plotHeight} y2={margin.top + plotHeight + 6} className="chart-axis" />
                   <text x={scaleX(tick)} y={margin.top + plotHeight + 24} textAnchor="middle" className="chart-tick-label">
-                    {xMetric === 'year' ? tick : METRICS[xMetric].formatter(tick)}
+                    {xMetric === 'year' ? formatScenarioName(String(tick)) : METRICS[xMetric].formatter(tick)}
                   </text>
                 </g>
               ))}
@@ -188,7 +198,7 @@ function ScenarioMetricChart({
                 <g key={point.scenario}>
                   <circle cx={scaleX(point[xMetric])} cy={scaleY(point[yMetric])} r="5" className="chart-point" />
                   <text x={scaleX(point[xMetric])} y={scaleY(point[yMetric]) - 10} textAnchor="middle" className="chart-point-label">
-                    {point.scenario}
+                    {formatScenarioName(point.scenario)}
                   </text>
                 </g>
               ))}

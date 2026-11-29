@@ -40,8 +40,12 @@ function SiteAccordionHeader({
         <div className="value">{formatPaybackYears(result.paybackYears)}</div>
       </div>
       <div className="net-profit-display">
-        <div className="label">Earnings before Tax, SG&A</div>
+        <div className="label">Earnings - Tax, SG&A</div>
         <div className="value">${result.netProfit.toFixed(2)}M/yr</div>
+      </div>
+      <div className="net-profit-display">
+        <div className="label">AI ARR</div>
+        <div className="value">${((result.arr ?? result.revenue) / 1000).toFixed(2)}B/yr</div>
       </div>
       <div className="net-profit-display">
         <div className="label">Annual Revenue</div>

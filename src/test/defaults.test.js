@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GPU_HOURLY_RATES, DEFAULT_GPU_PRICES } from '../constants/defaults';
+import {
+  DEFAULT_GPU_HOURLY_RATES,
+  DEFAULT_GPU_PRICES,
+  formatScenarioName,
+  getBtcRevenue,
+} from '../constants/defaults';
 
 describe('default GPU pricing', () => {
   it('keeps B300 2025 pricing and adds B300 2026 pricing', () => {
@@ -27,4 +32,34 @@ describe('default GPU pricing', () => {
     ]);
     expect(Object.keys(DEFAULT_GPU_HOURLY_RATES)).toEqual(Object.keys(DEFAULT_GPU_PRICES));
   });
+});
+
+describe('scenario display names', () => {
+  it.each(['2025', '2026', '2027', '2028', '2029', '2030'])(
+    'prefixes CY for the %s scenario',
+    (scenarioId) => {
+      expect(formatScenarioName(scenarioId)).toBe(`CY${scenarioId}`);
+    }
+  );
+
+  it('leaves custom scenario names unchanged', () => {
+    expect(formatScenarioName('custom-1')).toBe('custom-1');
+  });
+});
+
+describe('BTC revenue by scenario', () => {
+  it('returns $756.81M for 2025', () => {
+    expect(getBtcRevenue('2025')).toBe(756.81);
+  });
+
+  it('returns $219M for 2026', () => {
+    expect(getBtcRevenue('2026')).toBe(219);
+  });
+
+  it.each(['2027', '2028', '2029', '2030', 'custom-1'])(
+    'returns 0 for the %s scenario',
+    (scenarioId) => {
+      expect(getBtcRevenue(scenarioId)).toBe(0);
+    }
+  );
 });

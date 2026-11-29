@@ -2,7 +2,8 @@ import { DEFAULT_GPU_HOURLY_RATES, HOURS_PER_YEAR } from './defaults';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-const mackenzieGpus = { b300: 19000, b3002026: 0, b200: 19200, mi350x: 2200, gb300: 2400, hyperscaleBulkGB300: 0 };
+const mackenzieGpus = { b300: 13818, b3002026: 0, b200: 13964, mi350x: 1600, gb300: 1745, hyperscaleBulkGB300: 0 };
+const canalFlatsGpus = { b300: 5182, b3002026: 0, b200: 5236, mi350x: 600, gb300: 655, hyperscaleBulkGB300: 0 };
 const createB3002026OnlyGpus = (b3002026) => ({
   b300: 0,
   b3002026,
@@ -12,16 +13,23 @@ const createB3002026OnlyGpus = (b3002026) => ({
   hyperscaleBulkGB300: 0,
   veraRubin: 0,
 });
-const mackenzieB300OnlyGpus = createB3002026OnlyGpus(45833);
+const mackenzieB300OnlyGpus = createB3002026OnlyGpus(33333);
+const canalFlatsB300OnlyGpus = createB3002026OnlyGpus(12500);
 const childressBaseGpus = createB3002026OnlyGpus(6666);
 const childressGrowthGpus = createB3002026OnlyGpus(100000);
 const CHILDRESS_BASE_DCIT_LOAD = 110 / 1.375;
 const CHILDRESS_2026_DCIT_LOAD = 20 / 1.375;
 const CHILDRESS_2027_PLUS_DCIT_LOAD = 300 / 1.375;
 const SW1_2028_PLUS_DCIT_LOAD = 1400 / 1.5;
+const MACKENZIE_DCIT_LOAD = 80 / 1.1;
+const CANAL_FLATS_DCIT_LOAD = 30 / 1.1;
 const MACKENZIE_B300_ONLY_SCENARIO_DATA = {
   gpus: mackenzieB300OnlyGpus,
   defaultGpus: mackenzieB300OnlyGpus,
+};
+const CANAL_FLATS_B300_ONLY_SCENARIO_DATA = {
+  gpus: canalFlatsB300OnlyGpus,
+  defaultGpus: canalFlatsB300OnlyGpus,
 };
 const SW1_2028_PLUS_SCENARIO_DATA = {
   sizeValue: 1400,
@@ -167,12 +175,13 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
   {
-    id: 'mackenzie-canal',
-    name: 'Mackenzie + Canal Flats',
+    id: 'mackenzie',
+    name: 'Mackenzie',
     type: 'IREN Cloud',
     enabled: true,
     accordionOpen: true,
@@ -181,15 +190,15 @@ export const BASE_SITES = [
       ebitdaMargin: 85,
       dcType: 'retrofit',
       loadInputMode: 'total',
-      sizeValue: 110,
+      sizeValue: 80,
       sizeUnit: 'MW',
-      itLoad: 100,
+      itLoad: MACKENZIE_DCIT_LOAD,
       itLoadUnit: 'MW',
       pue: 1.1,
       retrofitCapexPerMW: 3.2,
       dcLifetime: 20,
       gpus: mackenzieGpus,
-      defaultDCITLoad: 100,
+      defaultDCITLoad: MACKENZIE_DCIT_LOAD,
       defaultGpus: mackenzieGpus,
       autoscaleGPUs: true,
       gpuPaidOffPercent: 0,
@@ -198,6 +207,39 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
+      autoCalculateRevenue: true,
+    },
+  },
+  {
+    id: 'canal-flats',
+    name: 'Canal Flats',
+    type: 'IREN Cloud',
+    enabled: true,
+    accordionOpen: true,
+    data: {
+      toplineRevenue: 1000,
+      ebitdaMargin: 85,
+      dcType: 'retrofit',
+      loadInputMode: 'total',
+      sizeValue: 30,
+      sizeUnit: 'MW',
+      itLoad: CANAL_FLATS_DCIT_LOAD,
+      itLoadUnit: 'MW',
+      pue: 1.1,
+      retrofitCapexPerMW: 3.2,
+      dcLifetime: 20,
+      gpus: canalFlatsGpus,
+      defaultDCITLoad: CANAL_FLATS_DCIT_LOAD,
+      defaultGpus: canalFlatsGpus,
+      autoscaleGPUs: true,
+      gpuPaidOffPercent: 0,
+      gpuUsefulLife: 5,
+      debtPercent: 80,
+      interestRate: 7,
+      debtYears: 5,
+      residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -230,6 +272,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -261,6 +304,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -292,6 +336,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -325,6 +370,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -358,6 +404,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -389,6 +436,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -422,6 +470,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -455,6 +504,7 @@ export const BASE_SITES = [
       interestRate: 7,
       debtYears: 5,
       residualValue: 0,
+      operationalPercent: 100,
       autoCalculateRevenue: true,
     },
   },
@@ -462,13 +512,12 @@ export const BASE_SITES = [
 
 export const SCENARIO_SITE_OVERRIDES = {
   '2025': {
-    'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true },
+    'prince-george': { enabled: true, data: { operationalPercent: 1.5 } },
   },
   '2026': {
-    'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
-    'horizon-1-4': { enabled: true },
+    'prince-george': { enabled: true, data: { operationalPercent: 75 } },
+    'mackenzie': { enabled: true, data: { ...MACKENZIE_B300_ONLY_SCENARIO_DATA, operationalPercent: 4.1 } },
+    'horizon-1-4': { enabled: true, data: { operationalPercent: 8.3 } },
     'childress-block-6-10': {
       enabled: true,
       data: {
@@ -477,12 +526,14 @@ export const SCENARIO_SITE_OVERRIDES = {
         defaultDCITLoad: CHILDRESS_2026_DCIT_LOAD,
         gpus: childressBaseGpus,
         defaultGpus: childressBaseGpus,
+        operationalPercent: 4.1,
       },
     },
   },
   '2027': {
     'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'mackenzie': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'canal-flats': { enabled: true, data: CANAL_FLATS_B300_ONLY_SCENARIO_DATA },
     'horizon-1-4': { enabled: true },
     'horizon-5-6': { enabled: true },
     'childress-block-6-10': {
@@ -499,7 +550,8 @@ export const SCENARIO_SITE_OVERRIDES = {
   },
   '2028': {
     'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'mackenzie': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'canal-flats': { enabled: true, data: CANAL_FLATS_B300_ONLY_SCENARIO_DATA },
     'horizon-1-4': { enabled: true },
     'horizon-5-6': { enabled: true },
     'childress-block-6-10': {
@@ -516,7 +568,8 @@ export const SCENARIO_SITE_OVERRIDES = {
   },
   '2029': {
     'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'mackenzie': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'canal-flats': { enabled: true, data: CANAL_FLATS_B300_ONLY_SCENARIO_DATA },
     'horizon-1-4': { enabled: true },
     'horizon-5-6': { enabled: true },
     'childress-block-6-10': {
@@ -535,7 +588,8 @@ export const SCENARIO_SITE_OVERRIDES = {
   },
   '2030': {
     'prince-george': { enabled: true },
-    'mackenzie-canal': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'mackenzie': { enabled: true, data: MACKENZIE_B300_ONLY_SCENARIO_DATA },
+    'canal-flats': { enabled: true, data: CANAL_FLATS_B300_ONLY_SCENARIO_DATA },
     'horizon-1-4': { enabled: true },
     'horizon-5-6': { enabled: true },
     'childress-block-6-10': {
