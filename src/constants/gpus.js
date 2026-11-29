@@ -1,0 +1,99 @@
+import { HOURS_PER_YEAR } from '../model/units';
+
+const hourlyRateForRevenuePerMW = (revenuePerMW, gpusPerMW) =>
+  (revenuePerMW * 1e6) / (gpusPerMW * HOURS_PER_YEAR);
+
+// 2025 cloud rates were derived from $500M / (76k GPUs * 8760 hours) times a type multiplier.
+const BASE_HOURLY_RATE = 500000000 / 661169760;
+// Horizon 1-4: $1.94B / 365 / 76000 GPUs / 24 hours
+const MSFT_GB300_HOURLY_RATE = 1940000000 / 365 / 76000 / 24;
+
+const B300_GPUS_PER_MW = 458.33;
+const GB300_GPUS_PER_MW = 460;
+const B200_GPUS_PER_MW = 518.13; // 1000 / 1.93 kW per GPU (ancillary included)
+const VERA_RUBIN_GPUS_PER_MW = 303; // GIGABYTE/Schneider Rubin design
+const MSFT_GB300_GPUS_PER_MW = 380; // Horizon 1-4: 76000 / 200 MW IT
+
+// Key = type + pricing year, newest pricing year first.
+// price: $/GPU. hourlyRate: $/GPU-hr. gpusPerMW: GPUs per MW of IT load.
+export const GPU_TYPES = {
+  veraRubin2027: {
+    name: 'Vera Rubin - 2027 Pricing',
+    price: 115000,
+    gpusPerMW: VERA_RUBIN_GPUS_PER_MW,
+    hourlyRate: hourlyRateForRevenuePerMW(25, VERA_RUBIN_GPUS_PER_MW),
+  },
+  gb3002027: {
+    name: 'GB300 - 2027 Pricing',
+    price: 80000,
+    gpusPerMW: GB300_GPUS_PER_MW,
+    hourlyRate: hourlyRateForRevenuePerMW(22, GB300_GPUS_PER_MW),
+  },
+  b3002027: {
+    name: 'B300 - 2027 Pricing',
+    price: 75000,
+    gpusPerMW: B300_GPUS_PER_MW,
+    hourlyRate: hourlyRateForRevenuePerMW(22, B300_GPUS_PER_MW),
+  },
+  b3002026: {
+    name: 'B300 - 2026 Pricing',
+    price: 70000,
+    gpusPerMW: B300_GPUS_PER_MW,
+    hourlyRate: 4.02472946096,
+  },
+  msftGb3002025: {
+    name: 'MSFT GB300 - 2025 Pricing',
+    price: 76315.78,
+    gpusPerMW: MSFT_GB300_GPUS_PER_MW,
+    hourlyRate: MSFT_GB300_HOURLY_RATE,
+  },
+  gb300: {
+    name: 'GB300 - 2025 Pricing',
+    price: 80167,
+    gpusPerMW: GB300_GPUS_PER_MW,
+    hourlyRate: BASE_HOURLY_RATE * 5.11,
+  },
+  b300: {
+    name: 'B300 - 2025 Pricing',
+    price: 61117.21,
+    gpusPerMW: B300_GPUS_PER_MW,
+    hourlyRate: BASE_HOURLY_RATE * 3.85,
+  },
+  b200: {
+    name: 'B200 - 2025 Pricing',
+    price: 45952.38,
+    gpusPerMW: B200_GPUS_PER_MW,
+    hourlyRate: BASE_HOURLY_RATE * 3.08,
+  },
+  mi350x: {
+    name: 'MI350X - 2025 Pricing',
+    price: 42788.92,
+    gpusPerMW: B200_GPUS_PER_MW,
+    hourlyRate: BASE_HOURLY_RATE * 2.91,
+  },
+};
+
+export const GPU_KEYS = Object.keys(GPU_TYPES);
+
+export const GPU_DISPLAY_NAMES = Object.fromEntries(
+  GPU_KEYS.map((key) => [key, GPU_TYPES[key].name])
+);
+
+export const DEFAULT_GPU_PRICES = Object.fromEntries(
+  GPU_KEYS.map((key) => [key, GPU_TYPES[key].price])
+);
+
+export const DEFAULT_GPU_HOURLY_RATES = Object.fromEntries(
+  GPU_KEYS.map((key) => [key, GPU_TYPES[key].hourlyRate])
+);
+
+export const DEFAULT_GPUS_PER_MW_IT = Object.fromEntries(
+  GPU_KEYS.map((key) => [key, GPU_TYPES[key].gpusPerMW])
+);
+
+export const emptyGpus = () => Object.fromEntries(GPU_KEYS.map((key) => [key, 0]));
+
+export const gpus = (counts = {}) => ({ ...emptyGpus(), ...counts });
+
+export const fillGpus = (gpuType, itLoadMW) =>
+  gpus({ [gpuType]: Math.round(itLoadMW * GPU_TYPES[gpuType].gpusPerMW) });

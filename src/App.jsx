@@ -1,84 +1,81 @@
 import React, { useState } from 'react';
 import './App.css';
 import GPUPrices from './components/GPUPrices';
-import ColocationSite from './components/ColocationSite';
-import HyperscalerSite from './components/HyperscalerSite';
-import IRENCloudSite from './components/IRENCloudSite';
+import ColocationSite from './components/sites/ColocationSite';
+import HyperscalerSite from './components/sites/HyperscalerSite';
+import IRENCloudSite from './components/sites/IRENCloudSite';
 import ScenarioMetricChart from './components/ScenarioMetricChart';
+import ScenarioSelector from './components/ScenarioSelector';
+import ShareParams from './components/ShareParams';
+import ValuationSummary from './components/ValuationSummary';
 import packageJson from '../package.json';
-import { formatValue, formatShares } from './utils/formatters';
-import { calculateSiteNetProfit } from './utils/calculations';
+import {
+  DEFAULT_GPU_HOURLY_RATES,
+  DEFAULT_GPU_PRICES,
+  DEFAULT_GPUS_PER_MW_IT,
+} from './constants/gpus';
+import { NEW_SITE_DATA } from './constants/sites';
 import {
   DEFAULT_SCENARIO,
   DEFAULT_SCENARIO_PARAMS,
-  DEFAULT_GPU_PRICES,
-  DEFAULT_GPU_HOURLY_RATES,
-  BASE_2025_SHARES,
-  BTC_NET_PROFIT_MARGIN,
-  formatScenarioName,
+  DEFAULT_VALUATION_INPUTS,
   getBtcRevenue,
-  getCurrentSharesFromDilution
-} from './constants/defaults';
-import { buildScenarioSites } from './constants/sites';
+  getCurrentSharesFromDilution,
+} from './constants/scenarios';
+import { buildScenarioSites } from './model/siteData';
+import { calculateValuation } from './model/valuation';
+import { downloadConfig, readUploadedConfig } from './utils/configFile';
+import { formatScenarioName } from './utils/formatters';
 
 const getScenarioCurrentShares = (params = {}) =>
   params.currentShares ?? getCurrentSharesFromDilution(params.dilutionPercentage);
 const DEFAULT_SCENARIO_SHARES = getScenarioCurrentShares(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO]);
-const cloneSites = (sitesToClone) => sitesToClone.map(site => ({
+const cloneSites = (sitesToClone) => sitesToClone.map((site) => ({
   ...site,
   data: JSON.parse(JSON.stringify(site.data)),
 }));
 
 function App() {
-  // GPU Prices
   const [gpuPrices, setGpuPrices] = useState(DEFAULT_GPU_PRICES);
-
-  // GPU Hourly Rates
   const [gpuHourlyRates, setGpuHourlyRates] = useState(DEFAULT_GPU_HOURLY_RATES);
+  const [gpuDensities, setGpuDensities] = useState(DEFAULT_GPUS_PER_MW_IT);
 
-  // Share calculation inputs
   const [useDirectSharesInput, setUseDirectSharesInput] = useState(false);
-  const [directShares, setDirectShares] = useState(DEFAULT_SCENARIO_SHARES); // in millions
-  const [currentShares, setCurrentShares] = useState(DEFAULT_SCENARIO_SHARES); // in millions
+  const [directShares, setDirectShares] = useState(DEFAULT_SCENARIO_SHARES);
+  const [currentShares, setCurrentShares] = useState(DEFAULT_SCENARIO_SHARES);
   const [dilutionPercentage, setDilutionPercentage] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].dilutionPercentage);
   const [peRatio, setPeRatio] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].peRatio);
-  const [corporateTaxRate, setCorporateTaxRate] = useState(21); // percentage
-  const [taxAbatementRate, setTaxAbatementRate] = useState(85); // percentage
-  const [sgaExpense, setSgaExpense] = useState(138); // in millions
+  const [corporateTaxRate, setCorporateTaxRate] = useState(DEFAULT_VALUATION_INPUTS.corporateTaxRate);
+  const [taxAbatementRate, setTaxAbatementRate] = useState(DEFAULT_VALUATION_INPUTS.taxAbatementRate);
+  const [sgaExpense, setSgaExpense] = useState(DEFAULT_VALUATION_INPUTS.sgaExpense);
   const [shareParamsOpen, setShareParamsOpen] = useState(true);
   const [gpuPricesOpen, setGpuPricesOpen] = useState(false);
   const [scenariosOpen, setScenariosOpen] = useState(true);
-  const [selectedScenario, setSelectedScenario] = useState(DEFAULT_SCENARIO); // Track selected scenario
-  const [customScenarios, setCustomScenarios] = useState([]); // Custom user-created scenarios
-  const [showScenarioModal, setShowScenarioModal] = useState(false);
-  const [newScenarioName, setNewScenarioName] = useState('');
-
-  // Store parameters per scenario
-  const [scenarioParameters, setScenarioParameters] = useState({...DEFAULT_SCENARIO_PARAMS});
-
-  // Sites data
-  const [sites, setSites] = useState(() => buildScenarioSites(DEFAULT_SCENARIO, DEFAULT_GPU_HOURLY_RATES));
+  const [selectedScenario, setSelectedScenario] = useState(DEFAULT_SCENARIO);
+  const [customScenarios, setCustomScenarios] = useState([]);
+  const [scenarioParameters, setScenarioParameters] = useState({ ...DEFAULT_SCENARIO_PARAMS });
+  const [sites, setSites] = useState(() => buildScenarioSites(DEFAULT_SCENARIO));
 
   const updateSite = (id, newData) => {
-    setSites(sites.map(site =>
+    setSites(sites.map((site) =>
       site.id === id ? { ...site, data: { ...site.data, ...newData } } : site
     ));
   };
 
   const updateSiteName = (id, newName) => {
-    setSites(sites.map(site =>
+    setSites(sites.map((site) =>
       site.id === id ? { ...site, name: newName } : site
     ));
   };
 
   const toggleSite = (id) => {
-    setSites(sites.map(site =>
+    setSites(sites.map((site) =>
       site.id === id ? { ...site, enabled: !site.enabled } : site
     ));
   };
 
   const toggleSiteAccordion = (id) => {
-    setSites(sites.map(site =>
+    setSites(sites.map((site) =>
       site.id === id ? { ...site, accordionOpen: !site.accordionOpen } : site
     ));
   };
@@ -87,187 +84,112 @@ function App() {
     setShareParamsOpen(true);
     setGpuPricesOpen(true);
     setScenariosOpen(true);
-    setSites(sites.map(site => ({ ...site, accordionOpen: true })));
+    setSites(sites.map((site) => ({ ...site, accordionOpen: true })));
   };
 
   const collapseAll = () => {
     setShareParamsOpen(false);
     setGpuPricesOpen(false);
     setScenariosOpen(false);
-    setSites(sites.map(site => ({ ...site, accordionOpen: false })));
+    setSites(sites.map((site) => ({ ...site, accordionOpen: false })));
   };
 
-  const downloadJSON = () => {
-    const data = {
-      gpuPrices,
-      gpuHourlyRates,
-      useDirectSharesInput,
-      directShares,
-      dilutionPercentage,
-      peRatio,
-      corporateTaxRate,
-      taxAbatementRate,
-      sgaExpense,
-      selectedScenario,
-      customScenarios,
-      sites: cloneSites(sites)
-    };
-
-    const csvContent = JSON.stringify(data, null, 2);
-    const blob = new Blob([csvContent], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'iren-financials-config.json';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+  const applyUploadedConfig = (data) => {
+    if (data.gpuPrices) setGpuPrices({ ...gpuPrices, ...data.gpuPrices });
+    if (data.gpuHourlyRates) setGpuHourlyRates({ ...gpuHourlyRates, ...data.gpuHourlyRates });
+    if (data.gpuDensities) setGpuDensities({ ...gpuDensities, ...data.gpuDensities });
+    if (data.useDirectSharesInput !== undefined) setUseDirectSharesInput(data.useDirectSharesInput);
+    if (data.directShares !== undefined) setDirectShares(data.directShares);
+    if (data.dilutionPercentage !== undefined) {
+      const derivedShares = getCurrentSharesFromDilution(data.dilutionPercentage);
+      setDilutionPercentage(data.dilutionPercentage);
+      setCurrentShares(derivedShares);
+      if (data.directShares === undefined) setDirectShares(derivedShares);
+    } else if (data.currentShares !== undefined) {
+      setCurrentShares(data.currentShares);
+      if (data.directShares === undefined) setDirectShares(data.currentShares);
+    }
+    if (data.peRatio !== undefined) setPeRatio(data.peRatio);
+    if (data.corporateTaxRate !== undefined) setCorporateTaxRate(data.corporateTaxRate);
+    if (data.taxAbatementRate !== undefined) setTaxAbatementRate(data.taxAbatementRate);
+    if (data.sgaExpense !== undefined) setSgaExpense(data.sgaExpense);
+    if (data.selectedScenario !== undefined) setSelectedScenario(data.selectedScenario);
+    if (data.customScenarios && Array.isArray(data.customScenarios)) {
+      setCustomScenarios(data.customScenarios);
+    }
+    if (data.sites && Array.isArray(data.sites)) {
+      setSites(cloneSites(data.sites).map((site) => ({
+        ...site,
+        accordionOpen: site.accordionOpen ?? true,
+      })));
+    }
   };
 
-  const uploadCSV = (event) => {
+  const handleUpload = async (event) => {
     const file = event.target.files[0];
+    event.target.value = '';
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const data = JSON.parse(e.target.result);
-
-        // Update GPU prices if present
-        if (data.gpuPrices) {
-          const veraRubinPrice = data.gpuPrices.veraRubin ?? data.gpuPrices.veraRubinNVL144;
-          setGpuPrices({
-            veraRubin: veraRubinPrice ?? gpuPrices.veraRubin,
-            hyperscaleBulkGB300: data.gpuPrices.hyperscaleBulkGB300 ?? gpuPrices.hyperscaleBulkGB300,
-            gb300: data.gpuPrices.gb300 ?? gpuPrices.gb300,
-            b3002026: data.gpuPrices.b3002026 ?? gpuPrices.b3002026,
-            b300: data.gpuPrices.b300 ?? gpuPrices.b300,
-            b200: data.gpuPrices.b200 ?? gpuPrices.b200,
-            mi350x: data.gpuPrices.mi350x ?? gpuPrices.mi350x,
-          });
-        }
-
-        // Update GPU hourly rates if present
-        if (data.gpuHourlyRates) {
-          const veraRubinHourlyRate = data.gpuHourlyRates.veraRubin ?? data.gpuHourlyRates.veraRubinNVL144;
-          setGpuHourlyRates({
-            veraRubin: veraRubinHourlyRate ?? gpuHourlyRates.veraRubin,
-            hyperscaleBulkGB300: data.gpuHourlyRates.hyperscaleBulkGB300 ?? gpuHourlyRates.hyperscaleBulkGB300,
-            gb300: data.gpuHourlyRates.gb300 ?? gpuHourlyRates.gb300,
-            b3002026: data.gpuHourlyRates.b3002026 ?? gpuHourlyRates.b3002026,
-            b300: data.gpuHourlyRates.b300 ?? gpuHourlyRates.b300,
-            b200: data.gpuHourlyRates.b200 ?? gpuHourlyRates.b200,
-            mi350x: data.gpuHourlyRates.mi350x ?? gpuHourlyRates.mi350x,
-          });
-        }
-
-        // Update share calculation parameters if present
-        if (data.useDirectSharesInput !== undefined) setUseDirectSharesInput(data.useDirectSharesInput);
-        if (data.directShares !== undefined) setDirectShares(data.directShares);
-        if (data.dilutionPercentage !== undefined) {
-          const derivedShares = getCurrentSharesFromDilution(data.dilutionPercentage);
-          setDilutionPercentage(data.dilutionPercentage);
-          setCurrentShares(derivedShares);
-          if (data.directShares === undefined) setDirectShares(derivedShares);
-        } else if (data.currentShares !== undefined) {
-          setCurrentShares(data.currentShares);
-          if (data.directShares === undefined) setDirectShares(data.currentShares);
-        }
-        if (data.peRatio !== undefined) setPeRatio(data.peRatio);
-        if (data.corporateTaxRate !== undefined) setCorporateTaxRate(data.corporateTaxRate);
-        if (data.taxAbatementRate !== undefined) setTaxAbatementRate(data.taxAbatementRate);
-        if (data.sgaExpense !== undefined) setSgaExpense(data.sgaExpense);
-
-        // Update scenarios if present
-        if (data.selectedScenario !== undefined) setSelectedScenario(data.selectedScenario);
-        if (data.customScenarios && Array.isArray(data.customScenarios)) {
-          setCustomScenarios(data.customScenarios);
-        }
-
-        // Update sites if present
-        if (data.sites && Array.isArray(data.sites)) {
-          setSites(cloneSites(data.sites).map(site => ({
-            ...site,
-            accordionOpen: site.accordionOpen ?? true,
-          })));
-        }
-
-        alert('Configuration loaded successfully!');
-      } catch (error) {
-        alert('Error loading configuration file. Please check the file format.');
-        console.error('Upload error:', error);
-      }
-    };
-    reader.readAsText(file);
-    event.target.value = ''; // Reset file input
+    try {
+      applyUploadedConfig(await readUploadedConfig(file));
+      alert('Configuration loaded successfully!');
+    } catch (error) {
+      alert('Error loading configuration file. Please check the file format.');
+      console.error('Upload error:', error);
+    }
   };
 
-  // Wrapper functions to update both global state and scenario-specific state
   const updatePeRatio = (value) => {
     setPeRatio(value);
-    setScenarioParameters(prev => ({
+    setScenarioParameters((prev) => ({
       ...prev,
-      [selectedScenario]: { ...prev[selectedScenario], peRatio: value }
+      [selectedScenario]: { ...prev[selectedScenario], peRatio: value },
     }));
   };
 
   const updateDilutionPercentage = (value) => {
     setDilutionPercentage(value);
     setCurrentShares(getCurrentSharesFromDilution(value));
-    setScenarioParameters(prev => ({
+    setScenarioParameters((prev) => ({
       ...prev,
-      [selectedScenario]: { ...prev[selectedScenario], dilutionPercentage: value }
+      [selectedScenario]: { ...prev[selectedScenario], dilutionPercentage: value },
     }));
   };
 
   const loadScenario = (scenarioName) => {
-    setSelectedScenario(scenarioName); // Track the selected scenario
-
-    // Load parameters for this scenario
+    setSelectedScenario(scenarioName);
     const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30 };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
     setDilutionPercentage(params.dilutionPercentage);
     setCurrentShares(scenarioCurrentShares);
     setDirectShares(scenarioCurrentShares);
-    setSites(buildScenarioSites(scenarioName, gpuHourlyRates));
+    setSites(buildScenarioSites(scenarioName));
   };
 
-  const saveCustomScenario = () => {
-    if (!newScenarioName.trim()) return;
-
+  const saveCustomScenario = (name) => {
+    if (!name) return;
     const scenarioId = `custom-${Date.now()}`;
-    const newScenario = {
-      id: scenarioId,
-      name: newScenarioName.trim(),
-      peRatio: peRatio,
-      dilution: dilutionPercentage,
-      enabledSites: sites.filter(site => site.enabled).map(site => site.id),
-      sites: cloneSites(sites)
-    };
-
-    // Save parameters for this custom scenario
-    setScenarioParameters(prev => ({
+    setScenarioParameters((prev) => ({
       ...prev,
-      [scenarioId]: { peRatio: peRatio, dilutionPercentage: dilutionPercentage }
+      [scenarioId]: { peRatio, dilutionPercentage },
     }));
-
-    setCustomScenarios([...customScenarios, newScenario]);
-    setShowScenarioModal(false);
-    setNewScenarioName('');
+    setCustomScenarios([...customScenarios, {
+      id: scenarioId,
+      name,
+      peRatio,
+      dilution: dilutionPercentage,
+      enabledSites: sites.filter((site) => site.enabled).map((site) => site.id),
+      sites: cloneSites(sites),
+    }]);
   };
 
   const deleteCustomScenario = (scenarioId) => {
-    setCustomScenarios(customScenarios.filter(s => s.id !== scenarioId));
-
-    // Remove parameters for this scenario
-    setScenarioParameters(prev => {
+    setCustomScenarios(customScenarios.filter((s) => s.id !== scenarioId));
+    setScenarioParameters((prev) => {
       const { [scenarioId]: removed, ...rest } = prev;
       return rest;
     });
-
-    // If the deleted scenario was selected, switch to default
     if (selectedScenario === scenarioId) {
       loadScenario(DEFAULT_SCENARIO);
     }
@@ -275,12 +197,10 @@ function App() {
 
   const loadCustomScenario = (scenario) => {
     setSelectedScenario(scenario.id);
-
-    // Load parameters for this scenario
     const params = scenarioParameters[scenario.id] || {
       peRatio: scenario.peRatio,
       dilutionPercentage: scenario.dilution,
-      currentShares: scenario.currentShares
+      currentShares: scenario.currentShares,
     };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
@@ -289,163 +209,57 @@ function App() {
     setDirectShares(scenarioCurrentShares);
 
     if (scenario.sites && Array.isArray(scenario.sites)) {
-      setSites(cloneSites(scenario.sites).map(site => ({
+      setSites(cloneSites(scenario.sites).map((site) => ({
         ...site,
         accordionOpen: site.accordionOpen ?? true,
       })));
     } else {
-      setSites(sites.map(site => ({
+      setSites(sites.map((site) => ({
         ...site,
-        enabled: scenario.enabledSites.includes(site.id)
+        enabled: scenario.enabledSites.includes(site.id),
       })));
     }
   };
 
   const deleteSite = (id) => {
-    setSites(sites.filter(site => site.id !== id));
+    setSites(sites.filter((site) => site.id !== id));
   };
 
   const addSite = (type) => {
-    const newId = `site-${Date.now()}`;
-    const defaultData = {
-      'Colocation': {
-        loadInputMode: 'total',
-        totalLoadValue: 100,
-        totalLoadUnit: 'MW',
-        itLoad: 66.67,
-        itLoadUnit: 'MW',
-        pue: 1.5,
-        revenuePerMW: 1.83,
-        dcCostPerMW: 15,
-        dcLifetime: 20,
-        operationalPercent: 100,
-      },
-      'Hyperscaler IaaS': {
-        loadInputMode: 'total',
-        sizeValue: 100,
-        sizeUnit: 'MW',
-        itLoad: 66.67,
-        itLoadUnit: 'MW',
-        pue: 1.5,
-        revenueMode: 'direct',
-        directGpuCount: 0,
-        toplineRevenue: 1000,
-        contractYears: 5,
-        ebitdaMargin: 85,
-        hardwareMode: 'total',
-        totalHardwareCost: 1000,
-        dcCostPerMW: 15,
-        dcLifetime: 20,
-        prepaymentPercent: 20,
-        interestRate: 7,
-        debtYears: 5,
-        residualValue: 0,
-        operationalPercent: 100,
-        autoCalculateRevenue: false,
-      },
-      'IREN Cloud': {
-        toplineRevenue: 500,
-        ebitdaMargin: 85,
-        dcType: 'retrofit',
-        loadInputMode: 'total',
-        sizeValue: 50,
-        sizeUnit: 'MW',
-        itLoad: 45.45,
-        itLoadUnit: 'MW',
-        pue: 1.1,
-        retrofitCapexPerMW: 0,
-        dcLifetime: 20,
-        gpus: { b300: 9500, b3002026: 0, b200: 9600, mi350x: 1100, gb300: 1200, hyperscaleBulkGB300: 0 },
-        defaultDCITLoad: 50 / 1.1,
-        defaultGpus: { b300: 9500, b3002026: 0, b200: 9600, mi350x: 1100, gb300: 1200, hyperscaleBulkGB300: 0 },
-        autoscaleGPUs: true,
-        gpuPaidOffPercent: 0,
-        gpuUsefulLife: 5,
-        debtPercent: 80,
-        interestRate: 7,
-        debtYears: 5,
-        residualValue: 0,
-        operationalPercent: 100,
-        autoCalculateRevenue: true,
-      }
-    };
-
     setSites([...sites, {
-      id: newId,
+      id: `site-${Date.now()}`,
       name: `New ${type} Site`,
       type,
       enabled: true,
       accordionOpen: true,
-      data: defaultData[type]
+      data: JSON.parse(JSON.stringify(NEW_SITE_DATA[type])),
     }]);
   };
 
-  // Helper to calculate site profit using imported utility
-  const getSiteProfit = (site) => calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates);
-  const getSiteItLoadMW = (site) => {
-    const data = site.data || {};
-    if (data.loadInputMode === 'direct') {
-      const itLoadValue = Number(data.itLoad) || 0;
-      return data.itLoadUnit === 'GW' ? itLoadValue * 1000 : itLoadValue;
-    }
-    const sizeValue = Number(data.sizeValue ?? data.totalLoadValue) || 0;
-    const sizeUnit = data.sizeUnit ?? data.totalLoadUnit ?? 'MW';
-    const totalLoadMW = sizeUnit === 'GW' ? sizeValue * 1000 : sizeValue;
-    return totalLoadMW / (data.pue || 1);
-  };
-
-  const activeSites = sites;
-
-  const btcRevenue = getBtcRevenue(selectedScenario);
-  const btcNetProfit = btcRevenue * BTC_NET_PROFIT_MARGIN / 100;
-
-  // Calculate total ARR (full-year site revenue before operational percent; excludes BTC)
-  const totalArr = activeSites.reduce((sum, site) => {
-    const result = getSiteProfit(site);
-    return sum + (result.arr || 0);
-  }, 0);
-
-  // Calculate total annual revenue
-  const totalAnnualRevenue = activeSites.reduce((sum, site) => {
-    const result = getSiteProfit(site);
-    return sum + result.revenue;
-  }, 0) + btcRevenue;
-
-  // Calculate total net profits
-  const totalNetProfit = activeSites.reduce((sum, site) => {
-    const result = getSiteProfit(site);
-    return sum + result.netProfit;
-  }, 0);
-  const totalEarnings = totalNetProfit + btcNetProfit;
-
-  // Calculate active site capacity
-  const totalActiveMW = activeSites.reduce((sum, site) => (
-    site.enabled ? sum + getSiteItLoadMW(site) : sum
-  ), 0);
-
-  // Calculate pre-tax net profits
-  const preTaxNetProfits = totalNetProfit - (sgaExpense || 0);
-
-  // Calculate taxes
-  const corporateTax = preTaxNetProfits * ((corporateTaxRate || 0) / 100);
-  const taxAbatement = corporateTax * ((taxAbatementRate || 0) / 100);
-  const taxes = corporateTax - taxAbatement;
-
-  // Calculate net profit after taxes
-  const netProfit = preTaxNetProfits - taxes;
-  const totalNetProfitWithBtc = netProfit + btcNetProfit;
-
-  // Calculate market cap
-  const marketCap = totalNetProfitWithBtc * (peRatio || 0);
-
-  // Calculate shares
   const fullyDilutedShares = useDirectSharesInput
     ? (directShares || 0)
     : (currentShares || 0);
 
-  // Calculate share price
-  const sharePrice = fullyDilutedShares > 0 ? marketCap / fullyDilutedShares : 0;
-  const selectedScenarioName = customScenarios.find(scenario => scenario.id === selectedScenario)?.name ?? formatScenarioName(selectedScenario);
+  const valuation = calculateValuation({
+    sites,
+    gpuPrices,
+    gpuHourlyRates,
+    btcRevenue: getBtcRevenue(selectedScenario),
+    sgaExpense,
+    corporateTaxRate,
+    taxAbatementRate,
+    peRatio,
+    shares: fullyDilutedShares,
+  });
+
+  const selectedScenarioName = customScenarios.find((scenario) => scenario.id === selectedScenario)?.name
+    ?? formatScenarioName(selectedScenario);
+
+  const siteComponents = {
+    Colocation: ColocationSite,
+    'Hyperscaler IaaS': HyperscalerSite,
+    'IREN Cloud': IRENCloudSite,
+  };
 
   return (
     <div className="app">
@@ -454,185 +268,21 @@ function App() {
       </header>
 
       <div className="container">
-        {/* Scenarios */}
-        <div className="accordion">
-          <div className="accordion-header" onClick={() => setScenariosOpen(!scenariosOpen)}>
-            <h3>Scenarios</h3>
-            <span className="accordion-icon">{scenariosOpen ? '−' : '+'}</span>
-          </div>
+        <ScenarioSelector
+          isOpen={scenariosOpen}
+          setIsOpen={setScenariosOpen}
+          selectedScenario={selectedScenario}
+          customScenarios={customScenarios}
+          onSelectScenario={loadScenario}
+          onSelectCustomScenario={loadCustomScenario}
+          onDeleteCustomScenario={deleteCustomScenario}
+          onSaveCustomScenario={saveCustomScenario}
+        />
 
-          {scenariosOpen && (
-            <div className="accordion-content">
-              <div className="scenario-buttons-container">
-            {Object.keys(DEFAULT_SCENARIO_PARAMS).sort().map(scenarioId => (
-              <button
-                key={scenarioId}
-                onClick={() => loadScenario(scenarioId)}
-                className={`scenario-btn ${selectedScenario === scenarioId ? 'selected' : ''}`}
-              >
-                <div>
-                  <div>{formatScenarioName(scenarioId)}</div>
-                </div>
-              </button>
-            ))}
-
-            {/* Custom Scenarios */}
-            {customScenarios.map(scenario => (
-              <button
-                key={scenario.id}
-                onClick={() => loadCustomScenario(scenario)}
-                className={`scenario-btn scenario-btn-custom ${selectedScenario === scenario.id ? 'selected' : ''}`}
-              >
-                <div>
-                  <div>{scenario.name}</div>
-                  <div>&nbsp;</div>
-                </div>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deleteCustomScenario(scenario.id);
-                  }}
-                  className="scenario-delete-btn"
-                  title="Delete scenario"
-                >
-                  ×
-                </button>
-              </button>
-            ))}
-
-            {/* Add Scenario Button */}
-            <button
-              onClick={() => setShowScenarioModal(true)}
-              className="scenario-btn scenario-btn-dashed"
-            >
-              <div>
-                <div>+ Add Custom</div>
-                <div>Scenario</div>
-              </div>
-            </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Add Scenario Modal */}
-        {showScenarioModal && (
-          <div className="modal-overlay">
-            <div className="modal-content">
-              <h3 className="modal-title">Create Custom Scenario</h3>
-
-              <div className="modal-input-group">
-                <label className="modal-label">
-                  Scenario Name
-                </label>
-                <input
-                  type="text"
-                  value={newScenarioName}
-                  onChange={(e) => setNewScenarioName(e.target.value)}
-                  placeholder="Enter scenario name"
-                  className="modal-input"
-                />
-              </div>
-
-              <div className="modal-buttons">
-                <button
-                  onClick={() => {
-                    setShowScenarioModal(false);
-                    setNewScenarioName('');
-                  }}
-                  className="modal-btn modal-btn-cancel"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={saveCustomScenario}
-                  disabled={!newScenarioName.trim()}
-                  className="modal-btn modal-btn-save"
-                >
-                  Save Scenario
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Final Results Section */}
-        <div className="results-card">
-          <h2>{selectedScenarioName} Valuation Summary</h2>
-          <div className="result-grid">
-            <div className="result-item">
-              <label>Share Price</label>
-              <div className="result-value highlight">${(Number(sharePrice) || 0).toFixed(2)}</div>
-            </div>
-            <div className="result-item">
-              <label>Market Cap</label>
-              <div className="result-value">{formatValue(marketCap)}</div>
-            </div>
-            <div className="result-item">
-              <label>AI ARR</label>
-              <div className="result-value">{formatValue(totalArr, '$', '/yr')}</div>
-            </div>
-            <div className="result-item">
-              <label>Annual Revenue</label>
-              <div className="result-value">{formatValue(totalAnnualRevenue, '$', '/yr')}</div>
-            </div>
-            <div className="result-item">
-              <label>Earnings - Tax, SG&A</label>
-              <div className="result-value">{formatValue(totalEarnings, '$', '/yr')}</div>
-            </div>
-            <div className="result-item">
-              <label>MWs Active</label>
-              <div className="result-value">{Math.round(totalActiveMW).toLocaleString()}MW</div>
-            </div>
-          </div>
-
-          <div className="calc-steps">
-            <div className="calc-steps-section-header">Annual Revenue Split:</div>
-            {activeSites.filter(site => site.enabled).map(site => {
-              const result = getSiteProfit(site);
-              return (
-                <div key={site.id}>
-                  {site.name}: {formatValue(result.revenue)}/yr
-                </div>
-              );
-            })}
-            {btcRevenue > 0 && (
-              <div>BTC: {formatValue(btcRevenue)}/yr</div>
-            )}
-            <div className="calc-steps-total">Total Annual Revenue = {formatValue(totalAnnualRevenue)}/yr</div>
-
-            <div className="calc-steps-section-header calc-steps-section-header-margin">Earnings - Tax, SG&A Split:</div>
-            {activeSites.filter(site => site.enabled).map(site => {
-              const result = getSiteProfit(site);
-              return (
-                <div key={site.id}>
-                  {site.name}: {formatValue(result.netProfit)}/yr
-                </div>
-              );
-            })}
-            {btcRevenue > 0 && (
-              <div>BTC: {formatValue(btcNetProfit)}/yr</div>
-            )}
-            <div className="calc-steps-total">Total Earnings - Tax, SG&A = {formatValue(totalEarnings)}/yr</div>
-
-            <div className="calc-steps-section-header calc-steps-section-header-margin">Net Profit and Share Price Calculations:</div>
-            <div>Pre-tax Net Profits = Earnings - Tax, SG&A - SG&A = {formatValue(totalNetProfit)} - {formatValue(sgaExpense)} = {formatValue(preTaxNetProfits)}</div>
-            <div>Corporate Tax = Pre-tax Net Profits × Corporate Tax Rate = {formatValue(preTaxNetProfits)} × {corporateTaxRate}% = {formatValue(corporateTax)}</div>
-            <div>Tax Abatement and Tax Loss Realization = Corporate Tax × Tax Abatement and Tax Loss Realization Rate = {formatValue(corporateTax)} × {taxAbatementRate}% = {formatValue(taxAbatement)}</div>
-            <div>Taxes = Corporate Tax - Tax Abatement and Tax Loss Realization = {formatValue(corporateTax)} - {formatValue(taxAbatement)} = {formatValue(taxes)}</div>
-            <div>Net Profit = Pre-tax Net Profits - Taxes = {formatValue(preTaxNetProfits)} - {formatValue(taxes)} = {formatValue(netProfit)}</div>
-            {btcRevenue > 0 && (
-              <>
-                <div>BTC Net Profit = BTC Revenue × {BTC_NET_PROFIT_MARGIN}% = {formatValue(btcRevenue)} × {BTC_NET_PROFIT_MARGIN}% = {formatValue(btcNetProfit)} (50% net profit margin because ASIC + GPU paid with dilution)</div>
-                <div>Total Net Profit = Net Profit + BTC Net Profit = {formatValue(netProfit)} + {formatValue(btcNetProfit)} = {formatValue(totalNetProfitWithBtc)}</div>
-              </>
-            )}
-            <div>
-              Market Cap = {btcRevenue > 0 ? 'Total Net Profit' : 'Net Profit'} × P/E Ratio = {formatValue(btcRevenue > 0 ? totalNetProfitWithBtc : netProfit)} × {peRatio} = {formatValue(marketCap)}
-            </div>
-            <div>Share Price = Market Cap / Fully Diluted Shares = {formatValue(marketCap)} / {formatShares(fullyDilutedShares)} = ${(Number(sharePrice) || 0).toFixed(2)}</div>
-          </div>
-        </div>
+        <ValuationSummary
+          title={`${selectedScenarioName} Valuation Summary`}
+          valuation={valuation}
+        />
 
         <ScenarioMetricChart
           gpuPrices={gpuPrices}
@@ -645,146 +295,75 @@ function App() {
           directShares={directShares}
         />
 
-        {/* Expand/Collapse All Buttons */}
         <div className="accordion-controls">
           <div className="control-btn-left">
             <button onClick={expandAll} className="control-btn">Expand All</button>
             <button onClick={collapseAll} className="control-btn">Collapse All</button>
           </div>
           <div className="control-btn-right">
-            <button onClick={downloadJSON} className="control-btn">Download Inputs</button>
+            <button
+              onClick={() => downloadConfig({
+                gpuPrices,
+                gpuHourlyRates,
+                gpuDensities,
+                useDirectSharesInput,
+                directShares,
+                dilutionPercentage,
+                peRatio,
+                corporateTaxRate,
+                taxAbatementRate,
+                sgaExpense,
+                selectedScenario,
+                customScenarios,
+                sites,
+              })}
+              className="control-btn"
+            >
+              Download Inputs
+            </button>
             <button onClick={() => document.getElementById('file-upload').click()} className="control-btn">Upload Inputs</button>
             <input
               id="file-upload"
               type="file"
               accept=".json"
-              onChange={uploadCSV}
+              onChange={handleUpload}
               className="hidden-file-input"
             />
           </div>
         </div>
 
-        {/* Share Calculation Inputs */}
-        <div className="accordion">
-          <div className="accordion-header" onClick={() => setShareParamsOpen(!shareParamsOpen)}>
-            <h3>Share Price Calculation Parameters</h3>
-            <span className="accordion-icon">{shareParamsOpen ? '−' : '+'}</span>
-          </div>
+        <ShareParams
+          isOpen={shareParamsOpen}
+          setIsOpen={setShareParamsOpen}
+          peRatio={peRatio}
+          onPeRatioChange={updatePeRatio}
+          corporateTaxRate={corporateTaxRate}
+          onCorporateTaxRateChange={setCorporateTaxRate}
+          taxAbatementRate={taxAbatementRate}
+          onTaxAbatementRateChange={setTaxAbatementRate}
+          sgaExpense={sgaExpense}
+          onSgaExpenseChange={setSgaExpense}
+          useDirectSharesInput={useDirectSharesInput}
+          onUseDirectSharesInputChange={setUseDirectSharesInput}
+          dilutionPercentage={dilutionPercentage}
+          onDilutionPercentageChange={updateDilutionPercentage}
+          directShares={directShares}
+          onDirectSharesChange={setDirectShares}
+          currentShares={currentShares}
+          fullyDilutedShares={fullyDilutedShares}
+        />
 
-          {shareParamsOpen && (
-            <div className="accordion-content">
-          <div className="input-row">
-            <label>P/E Ratio</label>
-            <input
-              type="number"
-              value={peRatio}
-              onChange={(e) => updatePeRatio(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              onBlur={(e) => updatePeRatio(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-            />
-          </div>
-
-          <div className="input-row">
-            <label>Corporate Tax Rate (%)</label>
-            <input
-              type="number"
-              value={corporateTaxRate}
-              onChange={(e) => setCorporateTaxRate(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              onBlur={(e) => setCorporateTaxRate(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-            />
-          </div>
-
-          <div className="input-row">
-            <label>Tax Abatement Rate and Tax Loss Realization (%)</label>
-            <input
-              type="number"
-              value={taxAbatementRate}
-              onChange={(e) => setTaxAbatementRate(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              onBlur={(e) => setTaxAbatementRate(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-            />
-          </div>
-
-          <div className="input-row">
-            <label>SG&A Expense ($M)</label>
-            <input
-              type="number"
-              value={sgaExpense}
-              onChange={(e) => setSgaExpense(e.target.value === '' ? '' : parseFloat(e.target.value))}
-              onBlur={(e) => setSgaExpense(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-            />
-          </div>
-
-              <div className="input-row">
-                <label>Shares Calculation Method</label>
-                <div className="radio-group">
-                  <label>
-                    <input
-                      type="radio"
-                      checked={!useDirectSharesInput}
-                      onChange={() => {
-                        setUseDirectSharesInput(false);
-                        if (BASE_2025_SHARES > 0) {
-                          const calculatedDilution = ((directShares / BASE_2025_SHARES) - 1) * 100;
-                          updateDilutionPercentage(Math.max(0, calculatedDilution));
-                        }
-                      }}
-                    />
-                    Calculate from 2025 Shares + Dilution
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      checked={useDirectSharesInput}
-                      onChange={() => {
-                        setUseDirectSharesInput(true);
-                        setDirectShares(currentShares);
-                      }}
-                    />
-                    Direct Input
-                  </label>
-                </div>
-              </div>
-
-              {!useDirectSharesInput ? (
-                <>
-                  <div className="input-row">
-                    <label>Dilution Percentage (%)</label>
-                    <input
-                      type="number"
-                      value={dilutionPercentage}
-                      onChange={(e) => updateDilutionPercentage(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                      onBlur={(e) => updateDilutionPercentage(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-                    />
-                  </div>
-                  <div className="calc-steps">
-                    <div>Fully Diluted Shares = {BASE_2025_SHARES}M × (1 + {dilutionPercentage}%) = {fullyDilutedShares.toFixed(1)}M</div>
-                  </div>
-                </>
-              ) : (
-                <div className="input-row">
-                  <label>Fully Diluted Shares (millions)</label>
-                  <input
-                    type="number"
-                    value={directShares}
-                    onChange={(e) => setDirectShares(e.target.value === '' ? '' : parseFloat(e.target.value))}
-                    onBlur={(e) => setDirectShares(e.target.value === '' ? 0 : parseFloat(e.target.value) || 0)}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* GPU Prices */}
         <GPUPrices
           prices={gpuPrices}
           setPrices={setGpuPrices}
           hourlyRates={gpuHourlyRates}
           setHourlyRates={setGpuHourlyRates}
+          densities={gpuDensities}
+          setDensities={setGpuDensities}
           isOpen={gpuPricesOpen}
           setIsOpen={setGpuPricesOpen}
         />
 
-        {/* Sites */}
         <div className="sites-section">
           <div className="sites-header">
             <h3>Sites</h3>
@@ -795,54 +374,29 @@ function App() {
             </div>
           </div>
 
-          {activeSites.map(site => {
-            const result = getSiteProfit(site);
+          {sites.map((site) => {
+            const SiteComponent = siteComponents[site.type];
+            const result = valuation.siteResults.find((entry) => entry.site.id === site.id);
+            if (!SiteComponent || !result) return null;
 
             return (
               <div key={site.id} className={`site-wrapper ${!site.enabled ? 'disabled' : ''}`}>
-                {site.type === 'Colocation' && (
-                  <ColocationSite
-                    site={site}
-                    result={result}
-                    updateSite={updateSite}
-                    updateSiteName={updateSiteName}
-                    toggleSite={toggleSite}
-                    toggleAccordion={toggleSiteAccordion}
-                    deleteSite={deleteSite}
-                  />
-                )}
-                {site.type === 'Hyperscaler IaaS' && (
-                  <HyperscalerSite
-                    site={site}
-                    result={result}
-                    gpuPrices={gpuPrices}
-                    gpuHourlyRates={gpuHourlyRates}
-                    updateSite={updateSite}
-                    updateSiteName={updateSiteName}
-                    toggleSite={toggleSite}
-                    toggleAccordion={toggleSiteAccordion}
-                    deleteSite={deleteSite}
-                  />
-                )}
-                {site.type === 'IREN Cloud' && (
-                  <IRENCloudSite
-                    site={site}
-                    result={result}
-                    gpuPrices={gpuPrices}
-                    gpuHourlyRates={gpuHourlyRates}
-                    updateSite={updateSite}
-                    updateSiteName={updateSiteName}
-                    toggleSite={toggleSite}
-                    toggleAccordion={toggleSiteAccordion}
-                    deleteSite={deleteSite}
-                  />
-                )}
+                <SiteComponent
+                  site={site}
+                  result={result}
+                  gpuPrices={gpuPrices}
+                  gpuHourlyRates={gpuHourlyRates}
+                  updateSite={updateSite}
+                  updateSiteName={updateSiteName}
+                  toggleSite={toggleSite}
+                  toggleAccordion={toggleSiteAccordion}
+                  deleteSite={deleteSite}
+                />
               </div>
             );
           })}
         </div>
 
-        {/* Version Footer */}
         <div className="version-footer">
           <div className="disclaimer">Not Financial Advice</div>
           Version {packageJson.version}
@@ -853,4 +407,3 @@ function App() {
 }
 
 export default App;
-

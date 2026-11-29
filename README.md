@@ -74,15 +74,19 @@ This will:
 ```
 iren-community/
 ├── src/
+│   ├── constants/               # Numbers you edit
+│   │   ├── operational.js       # % of year operational per site per year
+│   │   ├── gpus.js              # GPU_TYPES (price, rate, density)
+│   │   ├── sites.js             # Site definitions and phases
+│   │   └── scenarios.js         # P/E, dilution, BTC, tax/SG&A
+│   ├── model/                   # Pure financial math
 │   ├── components/
-│   │   ├── GPUPrices.jsx       # GPU pricing configuration
-│   │   ├── ColocationSite.jsx  # Colocation site component
-│   │   ├── HyperscalerSite.jsx # Hyperscaler IaaS component
-│   │   └── IRENCloudSite.jsx   # IREN Cloud component
-│   ├── App.jsx                  # Main application logic
-│   ├── App.css                  # Application styles
-│   ├── index.css                # Global styles
-│   └── main.jsx                 # Entry point
+│   │   ├── sites/               # One form per site type
+│   │   └── shared/              # Accordion, NumberField, etc.
+│   ├── utils/
+│   ├── test/
+│   ├── App.jsx                  # Top-level state
+│   └── main.jsx
 ├── index.html
 ├── package.json
 └── vite.config.js

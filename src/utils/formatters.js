@@ -2,6 +2,9 @@
  * Shared formatting utilities for the IREN Community Financials app
  */
 
+export const formatScenarioName = (scenarioId) =>
+  /^\d{4}$/.test(scenarioId) ? `CY${scenarioId}` : scenarioId;
+
 /**
  * Format positive cashflow years for display
  * @param {number} years - Years to positive cashflow (out of 20)

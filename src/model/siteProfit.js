@@ -1,0 +1,380 @@
+import { GPU_DISPLAY_NAMES } from '../constants/gpus';
+import { getEffectiveGpus, getEffectiveRevenue } from './siteData';
+import { HOURS_PER_YEAR, MONTHS_PER_YEAR, getItLoadMW } from './units';
+
+export const calculateRevenuePerMW = (gpusPerMW, hourlyRate) =>
+  ((gpusPerMW || 0) * (hourlyRate || 0) * HOURS_PER_YEAR) / 1e6;
+
+const gpuLabel = (gpuType) => GPU_DISPLAY_NAMES[gpuType] || gpuType;
+
+export const calculateColocationProfit = (data) => {
+  const steps = [];
+  const itLoad = getItLoadMW(data);
+
+  if (data.loadInputMode === 'direct') {
+    steps.push(`IT Load: ${itLoad.toFixed(2)} MW`);
+  } else {
+    const totalLoadMW = itLoad * (data.pue || 1);
+    steps.push(`Total Load: ${totalLoadMW.toFixed(2)} MW`);
+    steps.push(`IT Load: ${totalLoadMW.toFixed(2)} MW / ${(data.pue || 1)} = ${itLoad.toFixed(2)} MW`);
+  }
+
+  const revenue = itLoad * (data.revenuePerMW || 0);
+  steps.push(`Revenue: ${itLoad.toFixed(2)} MW × $${(data.revenuePerMW || 0)}M/MW-yr = $${revenue.toFixed(2)}M/yr`);
+
+  const dcCost = itLoad * (data.dcCostPerMW || 0);
+  steps.push(`DC Cost: ${itLoad.toFixed(2)} MW × $${(data.dcCostPerMW || 0)}M/MW = $${dcCost.toFixed(2)}M`);
+
+  const dcDepreciation = dcCost / (data.dcLifetime || 1);
+  steps.push(`DC Depreciation: $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
+
+  const netProfit = revenue - dcDepreciation;
+  steps.push(`Earnings - Tax, SG&A: $${revenue.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+
+  steps.push('\u00A0');
+  steps.push('--- Positive Cashflow ---');
+  const revenue20yr = revenue * 20;
+  steps.push(`20-Year Revenue: $${revenue.toFixed(2)}M/yr × 20 = $${revenue20yr.toFixed(2)}M`);
+
+  const totalCashflow20yr = revenue20yr - dcCost;
+  steps.push(`20-Year Net Cashflow: $${revenue20yr.toFixed(2)}M - $${dcCost.toFixed(2)}M = $${totalCashflow20yr.toFixed(2)}M`);
+
+  const cashflowFraction = revenue20yr > 0 ? totalCashflow20yr / revenue20yr : 0;
+  const paybackYears = cashflowFraction * 20;
+  steps.push(`Positive Cashflow: ($${totalCashflow20yr.toFixed(2)}M / $${revenue20yr.toFixed(2)}M) × 20 = ${paybackYears.toFixed(1)} out of 20 years`);
+
+  const paybackPeriod = revenue > 0 ? dcCost / revenue : Infinity;
+  steps.push(`Payback Period: $${dcCost.toFixed(2)}M / $${revenue.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
+
+  return { netProfit, revenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod };
+};
+
+const calculateMonthlyPayment = (principal, annualRate, years) => {
+  const totalMonths = years * MONTHS_PER_YEAR;
+  if (!annualRate) return principal / totalMonths;
+  const monthlyRate = annualRate / MONTHS_PER_YEAR;
+  return principal * (monthlyRate * Math.pow(1 + monthlyRate, totalMonths)) /
+    (Math.pow(1 + monthlyRate, totalMonths) - 1);
+};
+
+const calculateTotalInterest = (principal, annualRate, years, steps) => {
+  const monthlyRate = annualRate / MONTHS_PER_YEAR;
+  const monthlyPayment = calculateMonthlyPayment(principal, annualRate, years);
+
+  let remainingBalance = principal;
+  let totalInterest = 0;
+
+  for (let year = 1; year <= years; year++) {
+    let yearInterest = 0;
+    let yearPrincipal = 0;
+    const startBalance = remainingBalance;
+
+    for (let month = 1; month <= MONTHS_PER_YEAR; month++) {
+      const monthInterest = remainingBalance * monthlyRate;
+      const monthPrincipal = monthlyPayment - monthInterest;
+      yearInterest += monthInterest;
+      yearPrincipal += monthPrincipal;
+      remainingBalance -= monthPrincipal;
+    }
+
+    totalInterest += yearInterest;
+    if (steps) {
+      steps.push(`Year ${year} - Start Balance: $${startBalance.toFixed(2)}M, Interest: $${yearInterest.toFixed(2)}M, Principal: $${yearPrincipal.toFixed(2)}M`);
+    }
+  }
+
+  return totalInterest;
+};
+
+const hardwareCostFromGpus = (gpuMap, gpuPrices, steps) => {
+  const types = new Set([...Object.keys(gpuMap || {}), ...Object.keys(gpuPrices || {})]);
+  let totalHardwareCost = 0;
+
+  types.forEach((gpuType) => {
+    const count = gpuMap[gpuType] || 0;
+    const price = gpuPrices[gpuType] || 0;
+    const cost = count * price / 1e6;
+    totalHardwareCost += cost;
+    if (count > 0 && steps) {
+      steps.push(`${gpuLabel(gpuType)}: ${count.toLocaleString()} GPUs × $${price.toLocaleString()} = $${cost.toFixed(2)}M`);
+    }
+  });
+
+  if (steps) {
+    steps.push(`Total Hardware Cost: $${totalHardwareCost.toFixed(2)}M`);
+  }
+
+  return totalHardwareCost;
+};
+
+export const calculateHyperscalerProfit = (data, gpuPrices) => {
+  const steps = [];
+  const gpuMap = data.gpus || {};
+
+  const revenue = data.toplineRevenue || 0;
+  steps.push(`Base Contract Revenue: $${revenue.toFixed(2)}M`);
+
+  const ebitda = revenue * ((data.ebitdaMargin || 0) / 100);
+  steps.push(`EBITDA: $${revenue.toFixed(2)}M × ${(data.ebitdaMargin || 0)}% = $${ebitda.toFixed(2)}M`);
+
+  const ebitdaPerYear = ebitda / (data.contractYears || 1);
+  steps.push(`EBITDA/yr: $${ebitda.toFixed(2)}M / ${(data.contractYears || 1)} yrs = $${ebitdaPerYear.toFixed(2)}M/yr`);
+
+  let totalHardwareCost = 0;
+  if (data.hardwareMode === 'total') {
+    totalHardwareCost = data.totalHardwareCost || 0;
+  } else {
+    totalHardwareCost = hardwareCostFromGpus(gpuMap, gpuPrices, steps);
+  }
+
+  const gpuDepreciation = totalHardwareCost / (data.contractYears || 1);
+  steps.push(`GPU Depreciation: $${totalHardwareCost.toFixed(2)}M / ${(data.contractYears || 1)} yrs = $${gpuDepreciation.toFixed(2)}M/yr`);
+
+  const itLoad = getItLoadMW(data);
+  if (data.loadInputMode === 'direct') {
+    steps.push(`IT Load: ${itLoad.toFixed(2)} MW`);
+  } else {
+    const sizeMW = itLoad * (data.pue || 1);
+    steps.push(`IT Load: ${sizeMW.toFixed(2)} MW / ${(data.pue || 1)} = ${itLoad.toFixed(2)} MW`);
+  }
+
+  const dcCost = itLoad * (data.dcCostPerMW || 0);
+  const dcDepreciation = dcCost / (data.dcLifetime || 1);
+  steps.push(`DC Depreciation: (${itLoad.toFixed(2)} MW × $${(data.dcCostPerMW || 0)}M/MW) / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
+
+  const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
+  steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
+
+  const initialDebt = totalHardwareCost - prepayment;
+  steps.push(`Initial Debt: $${totalHardwareCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${initialDebt.toFixed(2)}M`);
+
+  const annualRate = (data.interestRate || 0) / 100;
+  const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, data.debtYears || 1);
+  const annualPayment = monthlyPayment * MONTHS_PER_YEAR;
+  steps.push(`Monthly Payment (Amortized): $${monthlyPayment.toFixed(2)}M/month`);
+  steps.push(`Annual Payment: $${annualPayment.toFixed(2)}M/yr`);
+
+  const totalInterest = calculateTotalInterest(initialDebt, annualRate, data.debtYears || 1, steps);
+  steps.push(`Total Interest: $${totalInterest.toFixed(2)}M`);
+
+  const interestPerYear = totalInterest / data.debtYears;
+  steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${data.debtYears} yrs = $${interestPerYear.toFixed(2)}M/yr`);
+
+  const residualValue = totalHardwareCost * (data.residualValue / 100);
+  steps.push(`GPU Residual Value: $${totalHardwareCost.toFixed(2)}M × ${data.residualValue}% = $${residualValue.toFixed(2)}M`);
+
+  const residualValuePerYear = residualValue / data.contractYears;
+  steps.push(`GPU Residual Value/yr: $${residualValue.toFixed(2)}M / ${data.contractYears} yrs = $${residualValuePerYear.toFixed(2)}M/yr`);
+
+  const netProfit = ebitdaPerYear - gpuDepreciation - dcDepreciation - interestPerYear + residualValuePerYear;
+  steps.push(`Earnings - Tax, SG&A: $${ebitdaPerYear.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${interestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+
+  const annualRevenue = revenue / (data.contractYears || 1);
+
+  steps.push('\u00A0');
+  steps.push('--- Positive Cashflow ---');
+
+  const ebitda20yr = ebitda * 4;
+  steps.push(`20-Year EBITDA: $${ebitda.toFixed(2)}M × 4 = $${ebitda20yr.toFixed(2)}M`);
+
+  const gpuCost20yr = totalHardwareCost * 4;
+  steps.push(`20-Year GPU Cost: $${totalHardwareCost.toFixed(2)}M × 4 = $${gpuCost20yr.toFixed(2)}M`);
+
+  steps.push(`20-Year DC Cost: $${dcCost.toFixed(2)}M `);
+
+  const interest20yr = totalInterest * 4;
+  steps.push(`20-Year Interest: $${totalInterest.toFixed(2)}M × 4 = $${interest20yr.toFixed(2)}M`);
+
+  const residualValue20yr = residualValue * 4;
+  steps.push(`20-Year Residual Value: $${residualValue.toFixed(2)}M × 4 = $${residualValue20yr.toFixed(2)}M`);
+
+  const totalCashflow20yr = ebitda20yr - gpuCost20yr - dcCost - interest20yr + residualValue20yr;
+  steps.push(`20-Year Net Cashflow: $${ebitda20yr.toFixed(2)}M - $${gpuCost20yr.toFixed(2)}M - $${dcCost.toFixed(2)}M - $${interest20yr.toFixed(2)}M + $${residualValue20yr.toFixed(2)}M = $${totalCashflow20yr.toFixed(2)}M`);
+
+  const cashflowFraction = ebitda20yr > 0 ? totalCashflow20yr / ebitda20yr : 0;
+  const paybackYears = cashflowFraction * 20;
+  steps.push(`Positive Cashflow: ($${totalCashflow20yr.toFixed(2)}M / $${ebitda20yr.toFixed(2)}M) × 20 = ${paybackYears.toFixed(1)} out of 20 years`);
+
+  const totalCosts = totalHardwareCost + dcCost + totalInterest;
+  const paybackPeriod = ebitdaPerYear > 0 ? totalCosts / ebitdaPerYear : Infinity;
+  steps.push(`Payback Period: ($${totalHardwareCost.toFixed(2)}M + $${dcCost.toFixed(2)}M + $${totalInterest.toFixed(2)}M) / $${ebitdaPerYear.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
+
+  return { netProfit, revenue: annualRevenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod };
+};
+
+export const calculateIRENCloudProfit = (data, gpuPrices) => {
+  const steps = [];
+  const gpuMap = data.gpus || {};
+
+  const revenue = data.toplineRevenue || 0;
+  steps.push(`Revenue: $${revenue.toFixed(2)}M`);
+
+  const ebitda = revenue * ((data.ebitdaMargin || 0) / 100);
+  steps.push(`EBITDA: $${revenue.toFixed(2)}M × ${(data.ebitdaMargin || 0)}% = $${ebitda.toFixed(2)}M`);
+
+  const calculatedGpuCost = Object.keys(gpuPrices).reduce((sum, gpuType) => (
+    sum + ((gpuMap[gpuType] || 0) * (gpuPrices[gpuType] || 0) / 1e6)
+  ), 0);
+
+  const gpuPaidOffPercent = data.gpuPaidOffPercent ?? 0;
+  const totalGpuCost = calculatedGpuCost * (1 - gpuPaidOffPercent / 100);
+
+  if (gpuPaidOffPercent > 0) {
+    steps.push(`Total GPU Cost: $${calculatedGpuCost.toFixed(2)}M × (1 - ${gpuPaidOffPercent}%) = $${totalGpuCost.toFixed(2)}M`);
+  } else {
+    steps.push(`Total GPU Cost: $${totalGpuCost.toFixed(2)}M`);
+  }
+
+  const gpuDepreciation = totalGpuCost / (data.gpuUsefulLife || 1);
+  steps.push(`GPU Depreciation: $${totalGpuCost.toFixed(2)}M / ${(data.gpuUsefulLife || 1)} yrs = $${gpuDepreciation.toFixed(2)}M/yr`);
+
+  const itLoad = getItLoadMW(data);
+  if (data.loadInputMode === 'direct') {
+    steps.push(`IT Load: ${itLoad.toFixed(2)} MW`);
+  } else {
+    const sizeMW = itLoad * (data.pue || 1);
+    steps.push(`Total Load: ${sizeMW.toFixed(2)} MW`);
+    steps.push(`IT Load: ${sizeMW.toFixed(2)} MW / ${(data.pue || 1)} = ${itLoad.toFixed(2)} MW`);
+  }
+
+  let dcDepreciation = 0;
+  let dcCost = 0;
+  if (data.dcType === 'retrofit') {
+    dcCost = itLoad * (data.retrofitCapexPerMW || 0);
+    dcDepreciation = dcCost / (data.dcLifetime || 20);
+    steps.push(`Retrofit Capex: ${itLoad.toFixed(2)} MW × $${(data.retrofitCapexPerMW || 0)}M/MW = $${dcCost.toFixed(2)}M`);
+    steps.push(`DC Depreciation (Retrofit): $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 20)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
+  } else {
+    const dcCostPerMW = data.dcCostPerMW || 0;
+    dcCost = itLoad * dcCostPerMW;
+    dcDepreciation = dcCost / (data.dcLifetime || 1);
+    steps.push(`DC Cost: ${itLoad.toFixed(2)} MW × $${dcCostPerMW}M/MW = $${dcCost.toFixed(2)}M`);
+    steps.push(`DC Depreciation: $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
+  }
+
+  const initialDebt = totalGpuCost;
+  steps.push(`Initial Debt: $${initialDebt.toFixed(2)}M`);
+
+  const annualRate = (data.interestRate || 0) / 100;
+  const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, data.debtYears || 1);
+  const annualPayment = monthlyPayment * MONTHS_PER_YEAR;
+  steps.push(`Monthly Payment (Amortized): $${monthlyPayment.toFixed(2)}M/month`);
+  steps.push(`Annual Payment: $${annualPayment.toFixed(2)}M/yr`);
+
+  const totalInterest = calculateTotalInterest(initialDebt, annualRate, data.debtYears || 1, steps);
+
+  const averageInterestPerYear = totalInterest / (data.debtYears || 1);
+  steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${(data.debtYears || 1)} yrs = $${averageInterestPerYear.toFixed(2)}M/yr`);
+
+  const residualValue = totalGpuCost * ((data.residualValue || 0) / 100);
+  steps.push(`GPU Residual Value: $${totalGpuCost.toFixed(2)}M × ${(data.residualValue || 0)}% = $${residualValue.toFixed(2)}M`);
+
+  const residualValuePerYear = residualValue / (data.gpuUsefulLife || 1);
+  steps.push(`GPU Residual Value/yr: $${residualValue.toFixed(2)}M / ${(data.gpuUsefulLife || 1)} yrs = $${residualValuePerYear.toFixed(2)}M/yr`);
+
+  const netProfit = ebitda - gpuDepreciation - dcDepreciation - averageInterestPerYear + residualValuePerYear;
+  steps.push(`Earnings - Tax, SG&A: $${ebitda.toFixed(2)}M - $${gpuDepreciation.toFixed(2)}M - $${dcDepreciation.toFixed(2)}M - $${averageInterestPerYear.toFixed(2)}M + $${residualValuePerYear.toFixed(2)}M = $${netProfit.toFixed(2)}M/yr`);
+
+  steps.push('\u00A0');
+  steps.push('--- Positive Cashflow ---');
+
+  const ebitda20yr = ebitda * 20;
+  steps.push(`20-Year EBITDA: $${ebitda.toFixed(2)}M/yr × 20 = $${ebitda20yr.toFixed(2)}M`);
+
+  const gpuCost20yr = totalGpuCost * 4;
+  steps.push(`20-Year GPU Cost: $${totalGpuCost.toFixed(2)}M × 4 = $${gpuCost20yr.toFixed(2)}M`);
+
+  steps.push(`20-Year DC Cost: $${dcCost.toFixed(2)}M `);
+
+  const interest20yr = totalInterest * 4;
+  steps.push(`20-Year Interest: $${totalInterest.toFixed(2)}M × 4 = $${interest20yr.toFixed(2)}M`);
+
+  const residualValue20yr = residualValue * 4;
+  steps.push(`20-Year Residual Value: $${residualValue.toFixed(2)}M × 4 = $${residualValue20yr.toFixed(2)}M`);
+
+  const totalCashflow20yr = ebitda20yr - gpuCost20yr - dcCost - interest20yr + residualValue20yr;
+  steps.push(`20-Year Net Cashflow: $${ebitda20yr.toFixed(2)}M - $${gpuCost20yr.toFixed(2)}M - $${dcCost.toFixed(2)}M - $${interest20yr.toFixed(2)}M + $${residualValue20yr.toFixed(2)}M = $${totalCashflow20yr.toFixed(2)}M`);
+
+  const cashflowFraction = ebitda20yr > 0 ? totalCashflow20yr / ebitda20yr : 0;
+  const paybackYears = cashflowFraction * 20;
+  steps.push(`Positive Cashflow: ($${totalCashflow20yr.toFixed(2)}M / $${ebitda20yr.toFixed(2)}M) × 20 = ${paybackYears.toFixed(1)} out of 20 years`);
+
+  const totalCosts = totalGpuCost + dcCost + totalInterest;
+  const paybackPeriod = ebitda > 0 ? totalCosts / ebitda : Infinity;
+  steps.push(`Payback Period: ($${totalGpuCost.toFixed(2)}M + $${dcCost.toFixed(2)}M + $${totalInterest.toFixed(2)}M) / $${ebitda.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
+
+  return { netProfit, revenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod };
+};
+
+export const applyOperationalPercent = (result, data) => {
+  const operationalPercent = data?.operationalPercent ?? 100;
+  const fraction = operationalPercent / 100;
+  const fullRevenue = result.revenue || 0;
+  const fullNetProfit = result.netProfit || 0;
+  const scaledRevenue = fullRevenue * fraction;
+  const scaledNetProfit = fullNetProfit * fraction;
+
+  if (operationalPercent === 100) {
+    return {
+      ...result,
+      arr: fullRevenue,
+      revenue: scaledRevenue,
+      netProfit: scaledNetProfit,
+    };
+  }
+
+  const operationalSteps = [
+    `Percentage of Year Operational: ${operationalPercent}%`,
+    `Annual Revenue: $${fullRevenue.toFixed(2)}M × ${operationalPercent}% = $${scaledRevenue.toFixed(2)}M`,
+    `Earnings - Tax, SG&A: $${fullNetProfit.toFixed(2)}M × ${operationalPercent}% = $${scaledNetProfit.toFixed(2)}M/yr`,
+  ];
+  const steps = [...(result.steps || [])];
+  const dividerIndex = steps.indexOf('--- Positive Cashflow ---');
+  if (dividerIndex === -1) {
+    steps.push(...operationalSteps);
+  } else {
+    steps.splice(dividerIndex, 0, ...operationalSteps);
+  }
+
+  return {
+    ...result,
+    arr: fullRevenue,
+    revenue: scaledRevenue,
+    netProfit: scaledNetProfit,
+    steps,
+  };
+};
+
+const EMPTY_PROFIT = {
+  netProfit: 0,
+  revenue: 0,
+  arr: 0,
+  steps: [],
+  paybackYears: 0,
+  totalCashflow20yr: 0,
+  itLoad: 0,
+  paybackPeriod: 0,
+};
+
+export const calculateSiteNetProfit = (site, gpuPrices, gpuHourlyRates) => {
+  if (!site.enabled) return { ...EMPTY_PROFIT };
+
+  const data = {
+    ...site.data,
+    gpus: getEffectiveGpus(site.data),
+    toplineRevenue: getEffectiveRevenue(site, gpuHourlyRates),
+  };
+
+  let result;
+  if (site.type === 'Colocation') {
+    result = calculateColocationProfit(data);
+  } else if (site.type === 'Hyperscaler IaaS') {
+    result = calculateHyperscalerProfit(data, gpuPrices);
+  } else if (site.type === 'IREN Cloud') {
+    result = calculateIRENCloudProfit(data, gpuPrices);
+  } else {
+    return { ...EMPTY_PROFIT };
+  }
+
+  return applyOperationalPercent(result, data);
+};

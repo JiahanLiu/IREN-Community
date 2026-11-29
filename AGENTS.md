@@ -23,46 +23,56 @@ Do not run `npm run deploy` unless asked. It bumps the version in `package.json`
 
 ## Architecture
 
-- `src/App.jsx`: all top-level state (share params, scenarios, custom scenarios, sites), JSON config download and upload, and the aggregation into share price.
-- `src/constants/defaults.js`: GPU prices and hourly rates, `DEFAULT_SCENARIO`, `DEFAULT_SCENARIO_PARAMS` (P/E and dilution), BTC revenue, time constants.
-- `src/constants/sites.js`: `BASE_SITES` (each with `id`, `name`, `type`, `enabled`, `data`), `SCENARIO_SITE_OVERRIDES` keyed by scenario year then site `id`, and `buildScenarioSites()`.
-- `src/utils/calculations.js`: pure profit functions for each site type, `applyOperationalPercent`, and the `calculateSiteNetProfit` dispatcher that switches on `site.type`.
-- `src/utils/formatters.js`: display formatting.
-- `src/components/`: one component per site type plus `GPUPrices` and `ScenarioMetricChart`. Shared UI pieces live in `src/components/shared/`.
+- `src/constants/operational.js`: `SITE_OPERATIONAL_PERCENT` — one row per site, % per year (`null` = off, `0` = on but not earning).
+- `src/constants/gpus.js`: `GPU_TYPES` — one entry per GPU (name, price, hourlyRate, gpusPerMW). Derived maps (`DEFAULT_GPU_PRICES`, etc.) come from this object.
+- `src/constants/sites.js`: `SITES` (static fields + `phases`), `SITE_TYPE_DEFAULTS`, `NEW_SITE_DATA`.
+- `src/constants/scenarios.js`: years, P/E + dilution, BTC revenue, base shares, tax/SG&A defaults.
+- `src/model/siteData.js`: `buildScenarioSites`, `getEffectiveGpus`, `getEffectiveRevenue`.
+- `src/model/siteProfit.js`: per-type profit and operational %.
+- `src/model/valuation.js`: `calculateValuation` rolls sites up to share price.
+- `src/App.jsx`: top-level state and handlers. UI pieces live in `src/components/` (`sites/` for site type forms, `shared/` for inputs).
+- `src/utils/formatters.js`: display formatting. `src/utils/configFile.js`: JSON download and upload.
 - `src/test/`: Vitest + Testing Library (jsdom, globals enabled; setup in `src/test/setup.js`).
-
-The project-structure section in `README.md` is out of date. Trust the actual tree over it.
 
 ```mermaid
 flowchart LR
-  defaults[defaults.js]
-  sites[sites.js]
+  gpusFile[gpus.js]
+  operationalFile[operational.js]
+  sitesFile[sites.js]
+  scenariosFile[scenarios.js]
   build[buildScenarioSites]
-  app[App.jsx state]
-  calc[calculateSiteNetProfit]
-  price[share price]
+  appState[App state]
+  profit[siteProfit]
+  valuation[calculateValuation]
+  ui[ValuationSummary and Chart]
 
-  defaults --> build
-  sites --> build
-  build --> app
-  app --> calc
-  calc --> price
+  sitesFile --> build
+  operationalFile --> build
+  gpusFile --> build
+  build --> appState
+  appState --> profit
+  gpusFile --> profit
+  profit --> valuation
+  scenariosFile --> valuation
+  valuation --> ui
 ```
 
 ## Common tasks
 
-- **Add or modify a site:** edit `BASE_SITES` and add per-year entries to `SCENARIO_SITE_OVERRIDES`. Sites are disabled unless a scenario override enables them. Update `src/test/sites.test.js`.
-- **Change a default assumption:** edit `defaults.js` and update `src/test/defaults.test.js`.
-- **Change financial math:** keep the functions in `calculations.js` pure. Each result returns `steps` strings shown in the UI (`CalcSteps`), so update the step text along with the math. Add or adjust cases in `src/test/calculations.test.js`.
-- **Add a GPU type:** update `DEFAULT_GPU_PRICES` and `DEFAULT_GPU_HOURLY_RATES`, the `gpus` and `defaultGpus` maps on sites, `GPUPrices.jsx`, and `GPUCountsSection.jsx`.
+- **Add or modify a site:** add a row to `SITES` in `sites.js` (static fields + `phases`) and a matching row in `SITE_OPERATIONAL_PERCENT`. Sites are off in years set to `null`.
+- **Change operational %:** edit `SITE_OPERATIONAL_PERCENT` in `operational.js`.
+- **Change a default assumption:** edit `gpus.js`, `scenarios.js`, or `sites.js`. Update `src/test/valuation.test.js` golden values if the default share price changes.
+- **Change financial math:** keep functions in `model/` pure. Profit results return `steps` strings shown in the UI (`CalcSteps`), so update the step text along with the math. Add or adjust cases in `src/test/siteProfit.test.js`.
+- **Add a GPU type:** add one entry to `GPU_TYPES` in `gpus.js`. Name keys as type plus pricing year, for example `b3002027`. Order keys by pricing year, newest first.
 
 ## Conventions and gotchas
 
 - Units: money is in $M unless a comment says otherwise. Load is in MW. Shares are in millions. Percentages are stored as whole numbers (for example `85`, not `0.85`).
 - Plain JavaScript and JSX; no TypeScript, linter, or formatter is configured. Match the existing style: functional components, hooks, and named exports for utils and constants.
-- The JSON config upload in `App.jsx` accepts legacy keys (for example `veraRubinNVL144`). Keep that backward compatibility when renaming fields.
+- JSON config download and upload do not need backward compatibility. When a field or GPU type is renamed, rename its config key to match the new name (for example `Vera Rubin - 2027 Pricing` is `veraRubin2027`). Do not keep legacy keys or fallbacks.
 - `vite.config.js` sets `base: '/IREN-Community/'` for GitHub Pages. Do not change it casually.
 - In tests, use `toBeCloseTo` for floating-point results and keep tests deterministic.
+- Store user inputs; compute GPU counts, revenue, and valuation. Turning autoscale or auto-calculate off snapshots the current computed value into state.
 
 ## Before finishing a change
 

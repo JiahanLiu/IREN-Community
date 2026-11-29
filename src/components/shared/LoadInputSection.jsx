@@ -1,4 +1,5 @@
 import React from 'react';
+import { toMW } from '../../model/units';
 
 function LoadInputSection({
   loadInputMode,
@@ -16,14 +17,12 @@ function LoadInputSection({
   onItLoadChange,
   onItLoadBlur,
   onItLoadUnitChange,
-  // For ColocationSite which uses different field names
-  totalLoadValue,
-  totalLoadUnit,
-  onTotalLoadValueChange,
-  onTotalLoadValueBlur,
-  onTotalLoadUnitChange
 }) {
-  const isColocationMode = totalLoadValue !== undefined;
+  const totalLoadMW = toMW(sizeValue, sizeUnit);
+  const derivedItLoadMW = totalLoadMW / (Number(pue) || 1);
+  const derivedItLoadDisplay = derivedItLoadMW >= 1000
+    ? `${(derivedItLoadMW / 1000).toFixed(2)} GW`
+    : `${derivedItLoadMW.toFixed(1)} MW`;
 
   return (
     <>
@@ -56,22 +55,13 @@ function LoadInputSection({
             <div className="input-with-unit">
               <input
                 type="number"
-                value={isColocationMode ? totalLoadValue : sizeValue}
-                onChange={(e) => isColocationMode
-                  ? onTotalLoadValueChange(e.target.value)
-                  : onSizeValueChange(e.target.value)
-                }
-                onBlur={(e) => isColocationMode
-                  ? onTotalLoadValueBlur(e.target.value)
-                  : onSizeValueBlur(e.target.value)
-                }
+                value={sizeValue}
+                onChange={(e) => onSizeValueChange(e.target.value)}
+                onBlur={(e) => onSizeValueBlur(e.target.value)}
               />
               <select
-                value={isColocationMode ? totalLoadUnit : sizeUnit}
-                onChange={(e) => isColocationMode
-                  ? onTotalLoadUnitChange(e.target.value)
-                  : onSizeUnitChange(e.target.value)
-                }
+                value={sizeUnit}
+                onChange={(e) => onSizeUnitChange(e.target.value)}
               >
                 <option value="MW">MW</option>
                 <option value="GW">GW</option>
@@ -81,13 +71,18 @@ function LoadInputSection({
 
           <div className="input-row">
             <label>PUE</label>
-            <input
-              type="number"
-              step="0.1"
-              value={pue}
-              onChange={(e) => onPueChange(e.target.value)}
-              onBlur={(e) => onPueBlur(e.target.value)}
-            />
+            <div className="pue-with-it-load">
+              <input
+                type="number"
+                step="0.1"
+                value={pue}
+                onChange={(e) => onPueChange(e.target.value)}
+                onBlur={(e) => onPueBlur(e.target.value)}
+              />
+              <span className="derived-it-load">
+                IT Load: <strong>{derivedItLoadDisplay}</strong>
+              </span>
+            </div>
           </div>
         </>
       ) : (
