@@ -61,7 +61,7 @@ flowchart LR
 
 - **Add or modify a site:** add a row to `SITES` in `sites.js` (static fields + `phases`) and a matching row in `SITE_OPERATIONAL_PERCENT`. Sites are off in years set to `null`.
 - **Change operational %:** edit `SITE_OPERATIONAL_PERCENT` in `operational.js`.
-- **Change a default assumption:** edit `gpus.js`, `scenarios.js`, or `sites.js`. Update `src/test/valuation.test.js` golden values if the default share price changes.
+- **Change a default assumption:** edit `gpus.js`, `scenarios.js`, or `sites.js`. Update `src/test/valuation.test.js` golden values if the default valuation changes (see the `GOLDEN` note below).
 - **Change financial math:** keep functions in `model/` pure. Profit results return `steps` strings shown in the UI (`CalcSteps`), so update the step text along with the math. Add or adjust cases in `src/test/siteProfit.test.js`.
 - **Add a GPU type:** add one entry to `GPU_TYPES` in `gpus.js`. Name keys as type plus pricing year, for example `b3002027`. Order keys by pricing year, newest first.
 
@@ -72,6 +72,8 @@ flowchart LR
 - JSON config download and upload do not need backward compatibility. When a field or GPU type is renamed, rename its config key to match the new name (for example `Vera Rubin - 2027 Pricing` is `veraRubin2027`). Do not keep legacy keys or fallbacks.
 - `vite.config.js` sets `base: '/IREN-Community/'` for GitHub Pages. Do not change it casually.
 - In tests, use `toBeCloseTo` for floating-point results and keep tests deterministic.
+- `GOLDEN` in `src/test/valuation.test.js` pins default share price, market cap, revenue, earnings, and MW per year. `src/test/App.test.jsx` pins the default CY2027 share price shown in the UI (for example `$227.26`).
+- When these golden tests fail because defaults in `src/constants/` changed, auto-fix them without asking: recompute the values with the default inputs, then update `GOLDEN` and the `App.test.jsx` share price strings. Only update the fields and years that actually changed. In the final message, list each fixed test by name and the fields that moved (old to new for share price). If a golden value moves when no default or math change explains it, treat it as a bug and report it instead of updating.
 - Store user inputs; compute GPU counts, revenue, and valuation. Turning autoscale or auto-calculate off snapshots the current computed value into state.
 
 ## Before finishing a change

@@ -7,7 +7,7 @@ export const SITE_TYPE_DEFAULTS = {
     itLoadUnit: 'MW',
     pue: 1.5,
     revenuePerMW: 1.83,
-    dcCostPerMW: 15,
+    dcCostPerMW: 20,
     dcLifetime: 20,
     operationalPercent: 100,
   },
@@ -20,10 +20,10 @@ export const SITE_TYPE_DEFAULTS = {
     ebitdaMargin: 85,
     hardwareMode: 'gpus',
     totalHardwareCost: 0,
-    dcCostPerMW: 15,
+    dcCostPerMW: 20,
     dcLifetime: 20,
-    prepaymentPercent: 20,
-    interestRate: 7,
+    prepaymentPercent: 25,
+    interestRate: 7.5,
     debtYears: 5,
     residualValue: 0,
     autoscaleGPUs: true,
@@ -37,13 +37,14 @@ export const SITE_TYPE_DEFAULTS = {
     pue: 1.1,
     ebitdaMargin: 85,
     dcType: 'retrofit',
-    retrofitCapexPerMW: 3.2,
+    retrofitCapexPerMW: 5,
     dcLifetime: 20,
     autoscaleGPUs: true,
     gpuPaidOffPercent: 0,
     gpuUsefulLife: 5,
     debtPercent: 80,
-    interestRate: 7,
+    prepaymentPercent: 0,
+    interestRate: 9,
     debtYears: 5,
     residualValue: 0,
     autoCalculateRevenue: true,
@@ -59,22 +60,18 @@ export const NEW_SITE_DATA = {
   },
   'Hyperscaler IaaS': {
     ...SITE_TYPE_DEFAULTS['Hyperscaler IaaS'],
-    sizeValue: 100,
-    itLoad: 66.67,
-    gpus: gpus(),
-    toplineRevenue: 1000,
-    hardwareMode: 'total',
-    totalHardwareCost: 1000,
-    autoCalculateRevenue: false,
+    sizeValue: 300,
+    itLoad: 200,
+    gpus: fillGpus('veraRubin2027', 200),
+    defaultDCITLoad: 200,
   },
   'IREN Cloud': {
     ...SITE_TYPE_DEFAULTS['IREN Cloud'],
     sizeValue: 50,
     itLoad: 45.45,
     retrofitCapexPerMW: 0,
-    gpus: gpus({ b300: 9500, b200: 9600, mi350x: 1100, gb300: 1200 }),
+    gpus: fillGpus('b3002027', 50 / 1.1),
     defaultDCITLoad: 50 / 1.1,
-    toplineRevenue: 500,
   },
 };
 
@@ -85,6 +82,7 @@ export const SITES = [
     type: 'IREN Cloud',
     pue: 1.1,
     gpuPaidOffPercent: 25,
+    interestRate: 7,
     phases: {
       2025: {
         sizeMW: 50,
@@ -97,6 +95,7 @@ export const SITES = [
     name: 'Mackenzie',
     type: 'IREN Cloud',
     pue: 1.1,
+    interestRate: 9,
     phases: {
       2025: {
         sizeMW: 80,
@@ -112,6 +111,8 @@ export const SITES = [
     name: 'Canal Flats',
     type: 'IREN Cloud',
     pue: 1.1,
+    retrofitCapexPerMW: 15,
+    interestRate: 9,
     phases: {
       2025: {
         sizeMW: 30,
@@ -127,6 +128,8 @@ export const SITES = [
     name: 'Horizon 1-4',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
+    dcCostPerMW: 15,
+    interestRate: 6,
     phases: {
       2025: {
         sizeMW: 300,
@@ -139,6 +142,8 @@ export const SITES = [
     name: 'Horizon 5-6',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
+    dcCostPerMW: 18,
+    interestRate: 7.5,
     phases: {
       2025: {
         sizeMW: 150,
@@ -151,6 +156,8 @@ export const SITES = [
     name: 'Childress Block 7 Nvidia',
     type: 'IREN Cloud',
     pue: 1.375,
+    retrofitCapexPerMW: 8,
+    interestRate: 7.5,
     phases: {
       2025: {
         sizeMW: 20,
@@ -167,6 +174,8 @@ export const SITES = [
     name: 'Childress Block 8-10',
     type: 'IREN Cloud',
     pue: 1.375,
+    retrofitCapexPerMW: 8,
+    interestRate: 9,
     phases: {
       2025: {
         sizeMW: 225,
@@ -175,70 +184,170 @@ export const SITES = [
     },
   },
   {
-    id: 'sw1',
-    name: 'SW1',
+    id: 'sw1-block-1',
+    name: 'SW1 Block 1 - 2027',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
-      2025: {
+      2027: {
         sizeMW: 300,
         gpus: fillGpus('veraRubin2027', 200),
       },
+    },
+  },
+  {
+    id: 'sw1-block-2',
+    name: 'SW1 Block 2 - 2028',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
       2028: {
-        sizeMW: 1400,
-        gpus: fillGpus('veraRubin2027', 1400 / 1.5),
-      },
-    },
-  },
-  {
-    id: 'sw2',
-    name: 'SW2',
-    type: 'Hyperscaler IaaS',
-    pue: 1.5,
-    phases: {
-      2025: {
-        sizeMW: 600,
-        gpus: fillGpus('veraRubin2027', 400),
-      },
-    },
-  },
-  {
-    id: 'oklahoma',
-    name: 'Oklahoma',
-    type: 'Hyperscaler IaaS',
-    pue: 1.5,
-    phases: {
-      2025: {
         sizeMW: 300,
-        gpus: gpus({ msftGb3002025: 92000 }),
+        gpus: fillGpus('veraRubin2027', 200),
       },
+    },
+  },
+  {
+    id: 'sw1-block-3',
+    name: 'SW1 Block 3 - 2029',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
       2029: {
-        sizeMW: 1000,
-        gpus: fillGpus('veraRubin2027', 1000 / 1.5),
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
       },
     },
   },
   {
-    id: 'nostrum-group',
-    name: 'Nostrum Group',
+    id: 'sw1-block-4',
+    name: 'SW1 Block 4 - 2030',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
-      2025: {
-        sizeMW: 490,
-        gpus: fillGpus('veraRubin2027', 490 / 1.5),
+      2030: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
       },
     },
   },
   {
-    id: 'kiowa',
-    name: 'Kiowa',
+    id: 'sw2-block-1',
+    name: 'SW2 Block 1 - 2028',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
-      2025: {
-        sizeMW: 1200,
-        gpus: fillGpus('veraRubin2027', 800),
+      2028: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'sw2-block-2',
+    name: 'SW2 Block 2 - 2029',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2029: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'oklahoma-block-1',
+    name: 'Oklahoma Block 1 - 2028',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2028: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'oklahoma-block-2',
+    name: 'Oklahoma Block 2 - 2029',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2029: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'oklahoma-block-3',
+    name: 'Oklahoma Block 3 - 2030',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2030: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'nostrum-group-block-1',
+    name: 'Nostrum Group Block 1 - 2028',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2028: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'nostrum-group-block-2',
+    name: 'Nostrum Group Block 2 - 2029',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2029: {
+        sizeMW: 190,
+        gpus: fillGpus('veraRubin2027', 190 / 1.5),
+      },
+    },
+  },
+  {
+    id: 'kiowa-block-1',
+    name: 'Kiowa Block 1 - 2028',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2028: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'kiowa-block-2',
+    name: 'Kiowa Block 2 - 2029',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2029: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
+      },
+    },
+  },
+  {
+    id: 'kiowa-block-3',
+    name: 'Kiowa Block 3 - 2030',
+    type: 'Hyperscaler IaaS',
+    pue: 1.5,
+    phases: {
+      2030: {
+        sizeMW: 300,
+        gpus: fillGpus('veraRubin2027', 200),
       },
     },
   },

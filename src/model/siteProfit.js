@@ -252,8 +252,11 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
     steps.push(`DC Depreciation: $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
   }
 
-  const initialDebt = totalGpuCost;
-  steps.push(`Initial Debt: $${initialDebt.toFixed(2)}M`);
+  const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
+  steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
+
+  const initialDebt = totalGpuCost - prepayment;
+  steps.push(`Initial Debt: $${totalGpuCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${initialDebt.toFixed(2)}M`);
 
   const annualRate = (data.interestRate || 0) / 100;
   const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, data.debtYears || 1);

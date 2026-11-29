@@ -22,7 +22,7 @@ function ValuationSummary({ title, valuation }) {
           <div className="result-value">{formatValue(valuation.totalArr, '$', '/yr')}</div>
         </div>
         <div className="result-item">
-          <label>Annual Revenue</label>
+          <label>Revenue</label>
           <div className="result-value">{formatValue(valuation.totalAnnualRevenue, '$', '/yr')}</div>
         </div>
         <div className="result-item">
@@ -36,7 +36,7 @@ function ValuationSummary({ title, valuation }) {
       </div>
 
       <div className="calc-steps">
-        <div className="calc-steps-section-header">Annual Revenue Split:</div>
+        <div className="calc-steps-section-header">Revenue Split:</div>
         {enabledResults.map((result) => (
           <div key={result.site.id}>
             {result.site.name}: {formatValue(result.revenue)}/yr
@@ -45,7 +45,7 @@ function ValuationSummary({ title, valuation }) {
         {valuation.btcRevenue > 0 && (
           <div>BTC: {formatValue(valuation.btcRevenue)}/yr</div>
         )}
-        <div className="calc-steps-total">Total Annual Revenue = {formatValue(valuation.totalAnnualRevenue)}/yr</div>
+        <div className="calc-steps-total">Total Revenue = {formatValue(valuation.totalAnnualRevenue)}/yr</div>
 
         <div className="calc-steps-section-header calc-steps-section-header-margin">Earnings - Tax, SG&A Split:</div>
         {enabledResults.map((result) => (

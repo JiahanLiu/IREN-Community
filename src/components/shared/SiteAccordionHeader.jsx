@@ -48,7 +48,7 @@ function SiteAccordionHeader({
         <div className="value">${((result.arr ?? result.revenue) / 1000).toFixed(2)}B/yr</div>
       </div>
       <div className="net-profit-display">
-        <div className="label">Annual Revenue</div>
+        <div className="label">Revenue</div>
         <div className="value">${(result.revenue / 1000).toFixed(2)}B/yr</div>
       </div>
       <span className="accordion-icon">{isOpen ? '−' : '+'}</span>

@@ -42,11 +42,11 @@ const getDomain = (values) => {
 
   if (min === max) {
     const padding = min === 0 ? 1 : Math.abs(min) * 0.1;
-    return [min - padding, max + padding];
+    return [min >= 0 ? 0 : min - padding, max + padding];
   }
 
   const padding = (max - min) * 0.08;
-  return [min - padding, max + padding];
+  return [min >= 0 ? 0 : min - padding, max + padding];
 };
 
 const getEvenTicks = ([min, max], count = 5) => (

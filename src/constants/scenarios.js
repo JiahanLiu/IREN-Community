@@ -9,12 +9,12 @@ export const getCurrentSharesFromDilution = (dilutionPercentage) =>
   BASE_2025_SHARES * (1 + (dilutionPercentage || 0) / 100);
 
 export const DEFAULT_SCENARIO_PARAMS = {
-  '2025': { peRatio: 50, dilutionPercentage: 0 },
+  '2025': { peRatio: 20, dilutionPercentage: 0 },
   '2026': { peRatio: 50, dilutionPercentage: 20.3 },
-  '2027': { peRatio: 35, dilutionPercentage: 30 },
-  '2028': { peRatio: 30, dilutionPercentage: 35 },
-  '2029': { peRatio: 25, dilutionPercentage: 40 },
-  '2030': { peRatio: 20, dilutionPercentage: 40 },
+  '2027': { peRatio: 25, dilutionPercentage: 40 },
+  '2028': { peRatio: 20, dilutionPercentage: 45 },
+  '2029': { peRatio: 14, dilutionPercentage: 45 },
+  '2030': { peRatio: 12, dilutionPercentage: 45 },
 };
 
 export const BTC_REVENUE_BY_SCENARIO = { '2025': 756.81, '2026': 219 }; // $M

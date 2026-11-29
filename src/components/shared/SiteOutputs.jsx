@@ -11,7 +11,7 @@ function SiteOutputs({ result }) {
         <span className="output-value revenue">${((result.arr ?? result.revenue) / 1000).toFixed(2)}B/yr</span>
       </div>
       <div className="output-item">
-        <span className="output-label">Annual Revenue</span>
+        <span className="output-label">Revenue</span>
         <span className="output-value revenue">${(result.revenue / 1000).toFixed(2)}B/yr</span>
       </div>
       <div className="output-item">

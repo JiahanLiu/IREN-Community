@@ -224,6 +224,11 @@ function IRENCloudSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, up
                   )}
 
                   <NumberField
+                    label="Prepayment % of Revenue"
+                    value={site.data.prepaymentPercent ?? 0}
+                    onChange={(value) => update('prepaymentPercent', value)}
+                  />
+                  <NumberField
                     label="Interest Rate (%)"
                     value={site.data.interestRate ?? 7}
                     onChange={(value) => update('interestRate', value)}

@@ -89,6 +89,21 @@ describe('site profit by type', () => {
     expect(result.netProfit).toBeCloseTo(99.8);
   });
 
+  it('reduces IREN Cloud debt and interest by the prepayment', () => {
+    const withInterest = { ...irenCloudSite.data, interestRate: 10 };
+    const noPrepay = calculateSiteNetProfit({ ...irenCloudSite, data: withInterest }, { b300: 1000 }, {});
+    const prepaid = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...withInterest, prepaymentPercent: 1 } },
+      { b300: 1000 },
+      {},
+    );
+
+    expect(prepaid.steps).toContain('Prepayment: $100.00M × 1% = $1.00M');
+    expect(prepaid.steps).toContain('Initial Debt: $1.00M - $1.00M = $0.00M');
+    expect(prepaid.netProfit).toBeGreaterThan(noPrepay.netProfit);
+    expect(prepaid.netProfit).toBeCloseTo(99.8);
+  });
+
   it('computes hyperscaler profit from contract revenue and hardware cost', () => {
     const result = calculateSiteNetProfit(hyperscalerSite, {}, {});
 
