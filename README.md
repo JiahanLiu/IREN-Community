@@ -42,26 +42,21 @@ npm run build
 
 ## GitHub Pages Deployment
 
-This project is configured for GitHub Pages deployment.
+Every push to `main` deploys the site. The `.github/workflows/deploy.yml` workflow runs the tests, builds the app, and publishes `dist/` to the `gh-pages` branch. GitHub Pages serves that branch at `https://[your-username].github.io/IREN-Community/`.
 
-### Deploy to GitHub Pages
+### Release a new version
 
 ```bash
 npm run deploy
 ```
 
-This will:
-1. Build the production version of the app
-2. Deploy it to the `gh-pages` branch
-3. Make it available at `https://[your-username].github.io/iren-community/`
+This bumps the patch version in `package.json`, commits and tags it (for example `v3.0.1`), and pushes to `main`, which triggers the deploy. The working tree must be clean. For a minor or major release, run `npm version minor` or `npm version major`, then `git push --follow-tags origin main`.
 
 ### First-time Setup
 
-1. Make sure you have a GitHub repository created
-2. Push your code to the repository
-3. Run `npm run deploy`
-4. Go to your repository settings → Pages
-5. Ensure the source is set to the `gh-pages` branch
+1. Go to your repository settings → Pages
+2. Set the source to "Deploy from a branch", branch `gh-pages`, folder `/ (root)`
+3. Push to `main`
 
 ## Tech Stack
 

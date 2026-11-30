@@ -19,7 +19,7 @@ npx vitest run       # single non-watch test run
 
 `npm test` starts Vitest in watch mode. Do not use it in agent sessions.
 
-Do not run `npm run deploy` unless asked. It bumps the version in `package.json` and pushes to `gh-pages`. Normal deploys already happen in `.github/workflows/deploy.yml` on every push to `main`.
+Do not run `npm run deploy` unless asked. It bumps the patch version, commits and tags it, and pushes to `main`. Every push to `main` deploys: `.github/workflows/deploy.yml` runs the tests, builds, and publishes `dist/` to the `gh-pages` branch, which GitHub Pages serves.
 
 ## Architecture
 
