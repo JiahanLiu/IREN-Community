@@ -42,7 +42,6 @@ export const SITE_TYPE_DEFAULTS = {
     autoscaleGPUs: true,
     gpuPaidOffPercent: 0,
     gpuUsefulLife: 5,
-    debtPercent: 80,
     prepaymentPercent: 0,
     interestRate: 9,
     debtYears: 5,

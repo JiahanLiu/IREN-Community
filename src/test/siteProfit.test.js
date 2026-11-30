@@ -99,9 +99,57 @@ describe('site profit by type', () => {
     );
 
     expect(prepaid.steps).toContain('Prepayment: $100.00M × 1% = $1.00M');
-    expect(prepaid.steps).toContain('Initial Debt: $1.00M - $1.00M = $0.00M');
+    expect(prepaid.steps).toContain('GPU Debt: $1.00M - $1.00M = $0.00M');
     expect(prepaid.netProfit).toBeGreaterThan(noPrepay.netProfit);
     expect(prepaid.netProfit).toBeCloseTo(99.8);
+  });
+
+  it('finances IREN Cloud data center capex and lowers net profit by DC interest per year', () => {
+    const withInterest = { ...irenCloudSite.data, interestRate: 10 };
+    const noDc = calculateSiteNetProfit(
+      { ...irenCloudSite, data: withInterest },
+      { b300: 1000 },
+      {},
+    );
+    const withDc = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...withInterest, retrofitCapexPerMW: 1 } },
+      { b300: 1000 },
+      {},
+    );
+
+    expect(withDc.steps).toContain('DC Debt: $10.00M');
+    const totalInterestStep = withDc.steps.find((step) => step.startsWith('Total Interest:'));
+    const dcInterest = Number(totalInterestStep.match(/DC \$([0-9.]+)M/)[1]);
+    expect(withDc.netProfit).toBeCloseTo(noDc.netProfit - 0.5 - dcInterest / 5);
+  });
+
+  it('does not apply excess GPU prepayment to IREN Cloud data center debt', () => {
+    const result = calculateSiteNetProfit(
+      {
+        ...irenCloudSite,
+        data: { ...irenCloudSite.data, interestRate: 10, retrofitCapexPerMW: 1, prepaymentPercent: 2 },
+      },
+      { b300: 1000 },
+      {},
+    );
+
+    expect(result.steps).toContain('Prepayment: $100.00M × 2% = $2.00M');
+    expect(result.steps).toContain('GPU Debt: $1.00M - $2.00M = $0.00M');
+    expect(result.steps).toContain('DC Debt: $10.00M');
+    expect(result.steps).toContain('Initial Debt: $0.00M + $10.00M = $10.00M');
+  });
+
+  it('counts IREN Cloud 20-year cashflow as GPU interest times 4 plus DC interest once', () => {
+    const result = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...irenCloudSite.data, interestRate: 10, retrofitCapexPerMW: 1 } },
+      { b300: 1000 },
+      {},
+    );
+
+    const interest20Step = result.steps.find((step) => step.startsWith('20-Year Interest:'));
+    expect(interest20Step).toMatch(/^20-Year Interest: \$[0-9.]+M × 4 \+ \$[0-9.]+M = \$[0-9.]+M$/);
+    const interest20yr = Number(interest20Step.match(/= \$([0-9.]+)M$/)[1]);
+    expect(result.totalCashflow20yr).toBeCloseTo(2000 - 4 - 10 - interest20yr);
   });
 
   it('computes hyperscaler profit from contract revenue and hardware cost', () => {
@@ -109,6 +157,21 @@ describe('site profit by type', () => {
 
     expect(result.revenue).toBeCloseTo(100);
     expect(result.netProfit).toBeCloseTo(80);
+  });
+
+  it('finances Hyperscaler data center capex and lowers net profit by DC interest per year', () => {
+    const withInterest = { ...hyperscalerSite.data, interestRate: 10 };
+    const noDc = calculateSiteNetProfit({ ...hyperscalerSite, data: withInterest }, {}, {});
+    const withDc = calculateSiteNetProfit(
+      { ...hyperscalerSite, data: { ...withInterest, dcCostPerMW: 2 } },
+      {},
+      {},
+    );
+
+    expect(withDc.steps).toContain('DC Debt: $20.00M');
+    const totalInterestStep = withDc.steps.find((step) => step.startsWith('Total Interest:'));
+    const dcInterest = Number(totalInterestStep.match(/DC \$([0-9.]+)M/)[1]);
+    expect(withDc.netProfit).toBeCloseTo(noDc.netProfit - 1 - dcInterest / 5);
   });
 });
 

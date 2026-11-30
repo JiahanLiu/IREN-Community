@@ -86,6 +86,38 @@ const calculateTotalInterest = (principal, annualRate, years, steps) => {
   return totalInterest;
 };
 
+const calculateFinancing = ({ gpuCost, dcCost, prepayment, interestRate, debtYears }, steps) => {
+  const years = debtYears || 1;
+  const annualRate = (interestRate || 0) / 100;
+  const gpuDebt = Math.max(gpuCost - prepayment, 0);
+  const initialDebt = gpuDebt + dcCost;
+
+  if (steps) {
+    steps.push(`GPU Debt: $${gpuCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${gpuDebt.toFixed(2)}M`);
+    steps.push(`DC Debt: $${dcCost.toFixed(2)}M`);
+    steps.push(`Initial Debt: $${gpuDebt.toFixed(2)}M + $${dcCost.toFixed(2)}M = $${initialDebt.toFixed(2)}M`);
+  }
+
+  const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, years);
+  const annualPayment = monthlyPayment * MONTHS_PER_YEAR;
+  if (steps) {
+    steps.push(`Monthly Payment (Amortized): $${monthlyPayment.toFixed(2)}M/month`);
+    steps.push(`Annual Payment: $${annualPayment.toFixed(2)}M/yr`);
+  }
+
+  const totalInterest = calculateTotalInterest(initialDebt, annualRate, years, steps);
+  const dcInterest = calculateTotalInterest(dcCost, annualRate, years);
+  const gpuInterest = totalInterest - dcInterest;
+  const interestPerYear = totalInterest / years;
+
+  if (steps) {
+    steps.push(`Total Interest: $${totalInterest.toFixed(2)}M (GPU $${gpuInterest.toFixed(2)}M + DC $${dcInterest.toFixed(2)}M)`);
+    steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${years} yrs = $${interestPerYear.toFixed(2)}M/yr`);
+  }
+
+  return { totalInterest, gpuInterest, dcInterest, interestPerYear };
+};
+
 const hardwareCostFromGpus = (gpuMap, gpuPrices, steps) => {
   const types = new Set([...Object.keys(gpuMap || {}), ...Object.keys(gpuPrices || {})]);
   let totalHardwareCost = 0;
@@ -145,20 +177,13 @@ export const calculateHyperscalerProfit = (data, gpuPrices) => {
   const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
   steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
 
-  const initialDebt = totalHardwareCost - prepayment;
-  steps.push(`Initial Debt: $${totalHardwareCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${initialDebt.toFixed(2)}M`);
-
-  const annualRate = (data.interestRate || 0) / 100;
-  const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, data.debtYears || 1);
-  const annualPayment = monthlyPayment * MONTHS_PER_YEAR;
-  steps.push(`Monthly Payment (Amortized): $${monthlyPayment.toFixed(2)}M/month`);
-  steps.push(`Annual Payment: $${annualPayment.toFixed(2)}M/yr`);
-
-  const totalInterest = calculateTotalInterest(initialDebt, annualRate, data.debtYears || 1, steps);
-  steps.push(`Total Interest: $${totalInterest.toFixed(2)}M`);
-
-  const interestPerYear = totalInterest / data.debtYears;
-  steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${data.debtYears} yrs = $${interestPerYear.toFixed(2)}M/yr`);
+  const { totalInterest, gpuInterest, dcInterest, interestPerYear } = calculateFinancing({
+    gpuCost: totalHardwareCost,
+    dcCost,
+    prepayment,
+    interestRate: data.interestRate,
+    debtYears: data.debtYears,
+  }, steps);
 
   const residualValue = totalHardwareCost * (data.residualValue / 100);
   steps.push(`GPU Residual Value: $${totalHardwareCost.toFixed(2)}M × ${data.residualValue}% = $${residualValue.toFixed(2)}M`);
@@ -182,8 +207,8 @@ export const calculateHyperscalerProfit = (data, gpuPrices) => {
 
   steps.push(`20-Year DC Cost: $${dcCost.toFixed(2)}M `);
 
-  const interest20yr = totalInterest * 4;
-  steps.push(`20-Year Interest: $${totalInterest.toFixed(2)}M × 4 = $${interest20yr.toFixed(2)}M`);
+  const interest20yr = gpuInterest * 4 + dcInterest;
+  steps.push(`20-Year Interest: $${gpuInterest.toFixed(2)}M × 4 + $${dcInterest.toFixed(2)}M = $${interest20yr.toFixed(2)}M`);
 
   const residualValue20yr = residualValue * 4;
   steps.push(`20-Year Residual Value: $${residualValue.toFixed(2)}M × 4 = $${residualValue20yr.toFixed(2)}M`);
@@ -255,19 +280,13 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
   const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
   steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
 
-  const initialDebt = totalGpuCost - prepayment;
-  steps.push(`Initial Debt: $${totalGpuCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${initialDebt.toFixed(2)}M`);
-
-  const annualRate = (data.interestRate || 0) / 100;
-  const monthlyPayment = calculateMonthlyPayment(initialDebt, annualRate, data.debtYears || 1);
-  const annualPayment = monthlyPayment * MONTHS_PER_YEAR;
-  steps.push(`Monthly Payment (Amortized): $${monthlyPayment.toFixed(2)}M/month`);
-  steps.push(`Annual Payment: $${annualPayment.toFixed(2)}M/yr`);
-
-  const totalInterest = calculateTotalInterest(initialDebt, annualRate, data.debtYears || 1, steps);
-
-  const averageInterestPerYear = totalInterest / (data.debtYears || 1);
-  steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${(data.debtYears || 1)} yrs = $${averageInterestPerYear.toFixed(2)}M/yr`);
+  const { totalInterest, gpuInterest, dcInterest, interestPerYear: averageInterestPerYear } = calculateFinancing({
+    gpuCost: totalGpuCost,
+    dcCost,
+    prepayment,
+    interestRate: data.interestRate,
+    debtYears: data.debtYears,
+  }, steps);
 
   const residualValue = totalGpuCost * ((data.residualValue || 0) / 100);
   steps.push(`GPU Residual Value: $${totalGpuCost.toFixed(2)}M × ${(data.residualValue || 0)}% = $${residualValue.toFixed(2)}M`);
@@ -289,8 +308,8 @@ export const calculateIRENCloudProfit = (data, gpuPrices) => {
 
   steps.push(`20-Year DC Cost: $${dcCost.toFixed(2)}M `);
 
-  const interest20yr = totalInterest * 4;
-  steps.push(`20-Year Interest: $${totalInterest.toFixed(2)}M × 4 = $${interest20yr.toFixed(2)}M`);
+  const interest20yr = gpuInterest * 4 + dcInterest;
+  steps.push(`20-Year Interest: $${gpuInterest.toFixed(2)}M × 4 + $${dcInterest.toFixed(2)}M = $${interest20yr.toFixed(2)}M`);
 
   const residualValue20yr = residualValue * 4;
   steps.push(`20-Year Residual Value: $${residualValue.toFixed(2)}M × 4 = $${residualValue20yr.toFixed(2)}M`);
