@@ -1,5 +1,5 @@
 import React from 'react';
-import { BASE_2025_SHARES } from '../constants/scenarios';
+import { BASE_2025_SHARES, CEO_COMPENSATION_SHARES } from '../constants/scenarios';
 import Accordion from './shared/Accordion';
 import NumberField from './shared/NumberField';
 
@@ -59,7 +59,8 @@ function ShareParams({
               checked={!useDirectSharesInput}
               onChange={() => {
                 if (BASE_2025_SHARES > 0) {
-                  const calculatedDilution = ((directShares / BASE_2025_SHARES) - 1) * 100;
+                  const dilutedBase = (directShares || 0) - CEO_COMPENSATION_SHARES;
+                  const calculatedDilution = ((dilutedBase / BASE_2025_SHARES) - 1) * 100;
                   onDilutionPercentageChange(Math.max(0, calculatedDilution));
                 }
                 onUseDirectSharesInputChange(false);
@@ -89,7 +90,7 @@ function ShareParams({
             onChange={onDilutionPercentageChange}
           />
           <div className="calc-steps">
-            <div>Fully Diluted Shares = {BASE_2025_SHARES}M × (1 + {dilutionPercentage}%) = {fullyDilutedShares.toFixed(1)}M</div>
+            <div>Fully Diluted Shares = {BASE_2025_SHARES}M × (1 + {dilutionPercentage}%) + {CEO_COMPENSATION_SHARES}M CEO Compensation = {fullyDilutedShares.toFixed(1)}M</div>
           </div>
         </>
       ) : (

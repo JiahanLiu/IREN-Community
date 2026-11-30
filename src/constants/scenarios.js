@@ -4,9 +4,11 @@ export { SCENARIO_YEARS };
 
 export const DEFAULT_SCENARIO = '2027';
 export const BASE_2025_SHARES = 352.7;
+// Co-CEO staking grants: 9,099,328 RSUs each to William and Daniel Roberts (July 1, 2026).
+export const CEO_COMPENSATION_SHARES = 18.2;
 
 export const getCurrentSharesFromDilution = (dilutionPercentage) =>
-  BASE_2025_SHARES * (1 + (dilutionPercentage || 0) / 100);
+  BASE_2025_SHARES * (1 + (dilutionPercentage || 0) / 100) + CEO_COMPENSATION_SHARES;
 
 export const DEFAULT_SCENARIO_PARAMS = {
   '2025': { peRatio: 25, dilutionPercentage: 0, sgaExpense: 138, taxLossShieldPercent: 80 },
