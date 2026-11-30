@@ -74,8 +74,8 @@ function ValuationSummary({ title, valuation }) {
         <div className="calc-steps-section-header calc-steps-section-header-margin">Net Profit and Share Price Calculations:</div>
         <div>Pre-tax Net Profits = Earnings - Tax, SG&A - SG&A = {formatValue(valuation.totalSiteNetProfit)} - {formatValue(valuation.sgaExpense)} = {formatValue(valuation.preTaxNetProfits)}</div>
         <div>Corporate Tax = Pre-tax Net Profits × Corporate Tax Rate = {formatValue(valuation.preTaxNetProfits)} × {valuation.corporateTaxRate}% = {formatValue(valuation.corporateTax)}</div>
-        <div>Tax Abatement and Tax Loss Realization = Corporate Tax × Tax Abatement and Tax Loss Realization Rate = {formatValue(valuation.corporateTax)} × {valuation.taxAbatementRate}% = {formatValue(valuation.taxAbatement)}</div>
-        <div>Taxes = Corporate Tax - Tax Abatement and Tax Loss Realization = {formatValue(valuation.corporateTax)} - {formatValue(valuation.taxAbatement)} = {formatValue(valuation.taxes)}</div>
+        <div>Tax Loss Carryforward Shield = Corporate Tax × Tax Loss Carryforward Shield Rate = {formatValue(valuation.corporateTax)} × {valuation.taxLossShieldPercent}% = {formatValue(valuation.taxLossShield)}</div>
+        <div>Taxes = Corporate Tax - Tax Loss Carryforward Shield = {formatValue(valuation.corporateTax)} - {formatValue(valuation.taxLossShield)} = {formatValue(valuation.taxes)}</div>
         <div>Net Profit = Pre-tax Net Profits - Taxes = {formatValue(valuation.preTaxNetProfits)} - {formatValue(valuation.taxes)} = {formatValue(valuation.netProfit)}</div>
         {hasBtc && (
           <div>BTC Net Profit = BTC Revenue × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcRevenue)} × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcNetProfit)} (50% net profit margin because ASIC + GPU paid with dilution)</div>

@@ -10,7 +10,7 @@ export const calculateValuation = ({
   mirantisRevenue = 0,
   sgaExpense = 0,
   corporateTaxRate = 0,
-  taxAbatementRate = 0,
+  taxLossShieldPercent = 0,
   peRatio = 0,
   shares = 0,
 }) => {
@@ -32,8 +32,10 @@ export const calculateValuation = ({
   const totalEarnings = totalSiteNetProfit + btcNetProfit + mirantisNetProfit;
   const preTaxNetProfits = totalSiteNetProfit - (sgaExpense || 0);
   const corporateTax = preTaxNetProfits * ((corporateTaxRate || 0) / 100);
-  const taxAbatement = corporateTax * ((taxAbatementRate || 0) / 100);
-  const taxes = corporateTax - taxAbatement;
+  const taxLossShield = corporateTax > 0
+    ? corporateTax * ((taxLossShieldPercent || 0) / 100)
+    : 0;
+  const taxes = corporateTax - taxLossShield;
   const netProfit = preTaxNetProfits - taxes;
   const totalNetProfitWithBtc = netProfit + btcNetProfit + mirantisNetProfit;
   const marketCap = totalNetProfitWithBtc * (peRatio || 0);
@@ -55,9 +57,9 @@ export const calculateValuation = ({
     sgaExpense: sgaExpense || 0,
     preTaxNetProfits,
     corporateTaxRate: corporateTaxRate || 0,
-    taxAbatementRate: taxAbatementRate || 0,
+    taxLossShieldPercent: taxLossShieldPercent || 0,
     corporateTax,
-    taxAbatement,
+    taxLossShield,
     taxes,
     netProfit,
     totalNetProfitWithBtc,

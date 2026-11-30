@@ -12,12 +12,12 @@ import { buildScenarioSites } from '../model/siteData';
 import { calculateValuation } from '../model/valuation';
 
 const GOLDEN = {
-  '2025': { sharePrice: 17.560597076531984, marketCap: 6193.62258889283, annualRevenue: 764.31, earnings: 381.4952463146239, activeMW: 45.45454545454545 },
-  '2026': { sharePrice: -13.427989553631594, marketCap: -5697.470454425734, annualRevenue: 963.6129616000001, earnings: 359.88338340007294, activeMW: 372.72727272727275 },
-  '2027': { sharePrice: 78.57397927350311, marketCap: 38798.259485670365, annualRevenue: 7331.88012305, earnings: 2399.0886726141607, activeMW: 863.6363636363636 },
-  '2028': { sharePrice: 296.68837051101366, marketCap: 151730.88300489003, annualRevenue: 20326.653316, earnings: 8829.975374542593, activeMW: 1863.6363636363635 },
-  '2029': { sharePrice: 548.182214713028, marketCap: 280348.6073374632, annualRevenue: 44959.986649319995, earnings: 21772.883349617463, activeMW: 2790.30303030303 },
-  '2030': { sharePrice: 720.7328069399896, marketCap: 368593.5684612148, annualRevenue: 66159.98664928, earnings: 32911.84068673333, activeMW: 3323.6363636363635 },
+  '2025': { sharePrice: 19.267528677952427, marketCap: 6795.657364713821, annualRevenue: 764.31, earnings: 381.4952463146239, activeMW: 45.45454545454545 },
+  '2026': { sharePrice: -9.348652934926081, marketCap: -3966.61567784856, annualRevenue: 963.6129616000001, earnings: 359.88338340007294, activeMW: 372.72727272727275 },
+  '2027': { sharePrice: 77.77810707017123, marketCap: 38405.27370910915, annualRevenue: 7331.88012305, earnings: 2399.0886726141607, activeMW: 863.6363636363636 },
+  '2028': { sharePrice: 245.91552016743137, marketCap: 125764.88574642691, annualRevenue: 20326.653316, earnings: 8829.975374542593, activeMW: 1863.6363636363635 },
+  '2029': { sharePrice: 447.6637756944343, marketCap: 228941.96984676912, annualRevenue: 44959.986649319995, earnings: 21772.883349617463, activeMW: 2790.30303030303 },
+  '2030': { sharePrice: 588.3388045134225, marketCap: 300885.28971023194, annualRevenue: 66159.98664928, earnings: 32911.84068673333, activeMW: 3323.6363636363635 },
 };
 
 describe('default scenario valuations', () => {
@@ -31,6 +31,7 @@ describe('default scenario valuations', () => {
       mirantisRevenue: getMirantisRevenue(year),
       ...DEFAULT_VALUATION_INPUTS,
       sgaExpense: params.sgaExpense,
+      taxLossShieldPercent: params.taxLossShieldPercent,
       peRatio: params.peRatio,
       shares: getCurrentSharesFromDilution(params.dilutionPercentage),
     });
@@ -45,7 +46,7 @@ describe('default scenario valuations', () => {
 });
 
 describe('valuation roll-up', () => {
-  it('applies SG&A, tax, abatement, BTC, P/E, and shares', () => {
+  it('applies SG&A, tax, loss-carryforward shield, BTC, P/E, and shares', () => {
     const site = {
       id: 'colo',
       name: 'Colo',
@@ -70,7 +71,7 @@ describe('valuation roll-up', () => {
       btcRevenue: 100,
       sgaExpense: 100,
       corporateTaxRate: 20,
-      taxAbatementRate: 50,
+      taxLossShieldPercent: 50,
       peRatio: 10,
       shares: 100,
     });
@@ -83,7 +84,7 @@ describe('valuation roll-up', () => {
     expect(valuation.totalEarnings).toBeCloseTo(1050);
     expect(valuation.preTaxNetProfits).toBeCloseTo(900);
     expect(valuation.corporateTax).toBeCloseTo(180);
-    expect(valuation.taxAbatement).toBeCloseTo(90);
+    expect(valuation.taxLossShield).toBeCloseTo(90);
     expect(valuation.taxes).toBeCloseTo(90);
     expect(valuation.netProfit).toBeCloseTo(810);
     expect(valuation.totalNetProfitWithBtc).toBeCloseTo(860);
@@ -119,7 +120,7 @@ describe('valuation roll-up', () => {
       mirantisRevenue: 120,
       sgaExpense: 100,
       corporateTaxRate: 20,
-      taxAbatementRate: 50,
+      taxLossShieldPercent: 50,
       peRatio: 10,
       shares: 100,
     });
@@ -130,5 +131,39 @@ describe('valuation roll-up', () => {
     expect(valuation.netProfit).toBeCloseTo(810);
     expect(valuation.totalNetProfitWithBtc).toBeCloseTo(912);
     expect(valuation.marketCap).toBeCloseTo(9120);
+  });
+
+  it('does not apply the loss-carryforward shield when pre-tax profit is negative', () => {
+    const site = {
+      id: 'colo',
+      name: 'Colo',
+      type: 'Colocation',
+      enabled: true,
+      data: {
+        loadInputMode: 'total',
+        sizeValue: 50,
+        sizeUnit: 'MW',
+        pue: 1,
+        revenuePerMW: 40,
+        dcCostPerMW: 20,
+        dcLifetime: 1,
+        operationalPercent: 100,
+      },
+    };
+
+    const valuation = calculateValuation({
+      sites: [site],
+      gpuPrices: {},
+      gpuHourlyRates: {},
+      sgaExpense: 2000,
+      corporateTaxRate: 20,
+      taxLossShieldPercent: 50,
+    });
+
+    expect(valuation.preTaxNetProfits).toBeCloseTo(-1000);
+    expect(valuation.corporateTax).toBeCloseTo(-200);
+    expect(valuation.taxLossShield).toBeCloseTo(0);
+    expect(valuation.taxes).toBeCloseTo(-200);
+    expect(valuation.netProfit).toBeCloseTo(-800);
   });
 });

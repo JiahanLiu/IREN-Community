@@ -47,7 +47,7 @@ function App() {
   const [dilutionPercentage, setDilutionPercentage] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].dilutionPercentage);
   const [peRatio, setPeRatio] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].peRatio);
   const [corporateTaxRate, setCorporateTaxRate] = useState(DEFAULT_VALUATION_INPUTS.corporateTaxRate);
-  const [taxAbatementRate, setTaxAbatementRate] = useState(DEFAULT_VALUATION_INPUTS.taxAbatementRate);
+  const [taxLossShieldPercent, setTaxLossShieldPercent] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].taxLossShieldPercent);
   const [sgaExpense, setSgaExpense] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].sgaExpense);
   const [shareParamsOpen, setShareParamsOpen] = useState(true);
   const [gpuPricesOpen, setGpuPricesOpen] = useState(false);
@@ -112,7 +112,7 @@ function App() {
     }
     if (data.peRatio !== undefined) setPeRatio(data.peRatio);
     if (data.corporateTaxRate !== undefined) setCorporateTaxRate(data.corporateTaxRate);
-    if (data.taxAbatementRate !== undefined) setTaxAbatementRate(data.taxAbatementRate);
+    if (data.taxLossShieldPercent !== undefined) setTaxLossShieldPercent(data.taxLossShieldPercent);
     if (data.sgaExpense !== undefined) setSgaExpense(data.sgaExpense);
     if (data.selectedScenario !== undefined) setSelectedScenario(data.selectedScenario);
     if (data.customScenarios && Array.isArray(data.customScenarios)) {
@@ -156,6 +156,14 @@ function App() {
     }));
   };
 
+  const updateTaxLossShieldPercent = (value) => {
+    setTaxLossShieldPercent(value);
+    setScenarioParameters((prev) => ({
+      ...prev,
+      [selectedScenario]: { ...prev[selectedScenario], taxLossShieldPercent: value },
+    }));
+  };
+
   const updateDilutionPercentage = (value) => {
     setDilutionPercentage(value);
     setCurrentShares(getCurrentSharesFromDilution(value));
@@ -167,11 +175,12 @@ function App() {
 
   const loadScenario = (scenarioName) => {
     setSelectedScenario(scenarioName);
-    const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30, sgaExpense };
+    const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30, sgaExpense, taxLossShieldPercent };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
     setDilutionPercentage(params.dilutionPercentage);
     setSgaExpense(params.sgaExpense);
+    setTaxLossShieldPercent(params.taxLossShieldPercent);
     setCurrentShares(scenarioCurrentShares);
     setDirectShares(scenarioCurrentShares);
     setSites(buildScenarioSites(scenarioName));
@@ -182,7 +191,7 @@ function App() {
     const scenarioId = `custom-${Date.now()}`;
     setScenarioParameters((prev) => ({
       ...prev,
-      [scenarioId]: { peRatio, dilutionPercentage, sgaExpense },
+      [scenarioId]: { peRatio, dilutionPercentage, sgaExpense, taxLossShieldPercent },
     }));
     setCustomScenarios([...customScenarios, {
       id: scenarioId,
@@ -190,6 +199,7 @@ function App() {
       peRatio,
       dilution: dilutionPercentage,
       sgaExpense,
+      taxLossShieldPercent,
       enabledSites: sites.filter((site) => site.enabled).map((site) => site.id),
       sites: cloneSites(sites),
     }]);
@@ -213,11 +223,13 @@ function App() {
       dilutionPercentage: scenario.dilution,
       currentShares: scenario.currentShares,
       sgaExpense: scenario.sgaExpense,
+      taxLossShieldPercent: scenario.taxLossShieldPercent,
     };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
     setDilutionPercentage(params.dilutionPercentage);
     setSgaExpense(params.sgaExpense);
+    setTaxLossShieldPercent(params.taxLossShieldPercent);
     setCurrentShares(scenarioCurrentShares);
     setDirectShares(scenarioCurrentShares);
 
@@ -261,7 +273,7 @@ function App() {
     mirantisRevenue: getMirantisRevenue(selectedScenario),
     sgaExpense,
     corporateTaxRate,
-    taxAbatementRate,
+    taxLossShieldPercent,
     peRatio,
     shares: fullyDilutedShares,
   });
@@ -303,7 +315,6 @@ function App() {
           gpuHourlyRates={gpuHourlyRates}
           scenarioParameters={scenarioParameters}
           corporateTaxRate={corporateTaxRate}
-          taxAbatementRate={taxAbatementRate}
           useDirectSharesInput={useDirectSharesInput}
           directShares={directShares}
         />
@@ -324,7 +335,7 @@ function App() {
                 dilutionPercentage,
                 peRatio,
                 corporateTaxRate,
-                taxAbatementRate,
+                taxLossShieldPercent,
                 sgaExpense,
                 selectedScenario,
                 customScenarios,
@@ -352,8 +363,8 @@ function App() {
           onPeRatioChange={updatePeRatio}
           corporateTaxRate={corporateTaxRate}
           onCorporateTaxRateChange={setCorporateTaxRate}
-          taxAbatementRate={taxAbatementRate}
-          onTaxAbatementRateChange={setTaxAbatementRate}
+          taxLossShieldPercent={taxLossShieldPercent}
+          onTaxLossShieldPercentChange={updateTaxLossShieldPercent}
           sgaExpense={sgaExpense}
           onSgaExpenseChange={updateSgaExpense}
           useDirectSharesInput={useDirectSharesInput}

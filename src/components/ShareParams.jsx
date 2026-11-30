@@ -10,8 +10,8 @@ function ShareParams({
   onPeRatioChange,
   corporateTaxRate,
   onCorporateTaxRateChange,
-  taxAbatementRate,
-  onTaxAbatementRateChange,
+  taxLossShieldPercent,
+  onTaxLossShieldPercentChange,
   sgaExpense,
   onSgaExpenseChange,
   useDirectSharesInput,
@@ -40,9 +40,9 @@ function ShareParams({
         onChange={onCorporateTaxRateChange}
       />
       <NumberField
-        label="Tax Abatement Rate and Tax Loss Realization (%)"
-        value={taxAbatementRate}
-        onChange={onTaxAbatementRateChange}
+        label="Tax Loss Carryforward Shield (% of Corporate Tax)"
+        value={taxLossShieldPercent}
+        onChange={onTaxLossShieldPercentChange}
       />
       <NumberField
         label="SG&A Expense ($M)"

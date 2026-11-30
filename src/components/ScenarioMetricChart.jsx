@@ -59,7 +59,6 @@ function ScenarioMetricChart({
   gpuHourlyRates,
   scenarioParameters,
   corporateTaxRate,
-  taxAbatementRate,
   useDirectSharesInput,
   directShares,
 }) {
@@ -78,7 +77,7 @@ function ScenarioMetricChart({
         mirantisRevenue: getMirantisRevenue(scenarioId),
         sgaExpense: params.sgaExpense,
         corporateTaxRate,
-        taxAbatementRate,
+        taxLossShieldPercent: params.taxLossShieldPercent,
         peRatio: params.peRatio,
         shares: useDirectSharesInput
           ? (directShares || 0)
@@ -101,7 +100,6 @@ function ScenarioMetricChart({
     gpuHourlyRates,
     gpuPrices,
     scenarioParameters,
-    taxAbatementRate,
     useDirectSharesInput,
   ]);
 
