@@ -171,16 +171,30 @@ export const SITES = [
     },
   },
   {
-    id: 'childress-block-8-10',
-    name: 'Childress Block 8-10',
+    id: 'childress-block-8',
+    name: 'Childress Block 8',
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
     interestRate: 9,
     phases: {
       2025: {
-        sizeMW: 225,
-        gpus: gpus({ b3002027: 75000 }),
+        sizeMW: 75,
+        gpus: gpus({ b3002027: 25000 }),
+      },
+    },
+  },
+  {
+    id: 'childress-block-9-10',
+    name: 'Childress Block 9-10',
+    type: 'IREN Cloud',
+    pue: 1.375,
+    retrofitCapexPerMW: 8,
+    interestRate: 9,
+    phases: {
+      2025: {
+        sizeMW: 150,
+        gpus: gpus({ b3002027: 50000 }),
       },
     },
   },
