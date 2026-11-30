@@ -129,6 +129,7 @@ export const SITES = [
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     dcCostPerMW: 15,
+    prepaymentPercent: 20,
     interestRate: 6,
     phases: {
       2025: {
@@ -256,8 +257,8 @@ export const SITES = [
     },
   },
   {
-    id: 'oklahoma-block-1',
-    name: 'Oklahoma Block 1 - 2028',
+    id: 'bundey-block-1',
+    name: 'Bundey Block 1 - 2028',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
@@ -268,8 +269,8 @@ export const SITES = [
     },
   },
   {
-    id: 'oklahoma-block-2',
-    name: 'Oklahoma Block 2 - 2029',
+    id: 'bundey-block-2',
+    name: 'Bundey Block 2 - 2029',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
@@ -280,14 +281,14 @@ export const SITES = [
     },
   },
   {
-    id: 'oklahoma-block-3',
-    name: 'Oklahoma Block 3 - 2030',
+    id: 'bundey-block-3',
+    name: 'Bundey Block 3 - 2030',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     phases: {
       2030: {
-        sizeMW: 300,
-        gpus: fillGpus('veraRubin2027', 200),
+        sizeMW: 200,
+        gpus: fillGpus('veraRubin2027', 200 / 1.5),
       },
     },
   },

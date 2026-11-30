@@ -74,7 +74,12 @@
 
 .result-value.highlight {
   color: #2d8a3e;
-  font-size: 2.5rem;
+}
+
+.result-note {
+  color: #6c757d;
+  font-size: 0.8rem;
+  margin-top: 0.25rem;
 }
 
 .chart-controls {

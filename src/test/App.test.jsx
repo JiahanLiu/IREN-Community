@@ -7,7 +7,21 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$134.19');
+    expect(sharePrice).toHaveTextContent('$84.94');
+  });
+});
+
+describe('negative EPS note', () => {
+  it('shows under share price and market cap only when they are negative', () => {
+    render(<App />);
+    const resultGrid = document.querySelector('.result-grid');
+    expect(within(resultGrid).queryByText('(negative reflects negative EPS)')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
+    const shareItem = within(resultGrid).getByText('Share Price').closest('.result-item');
+    const marketCapItem = within(resultGrid).getByText('Market Cap').closest('.result-item');
+    expect(shareItem).toHaveTextContent('(negative reflects negative EPS)');
+    expect(marketCapItem).toHaveTextContent('(negative reflects negative EPS)');
   });
 });
 
@@ -47,6 +61,6 @@ describe('live edits', () => {
     const calcSteps = document.querySelector('.calc-steps');
     expect(calcSteps).not.toHaveTextContent('Prince George: $500M/yr');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$134.19');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$84.94');
   });
 });

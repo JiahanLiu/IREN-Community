@@ -47,7 +47,7 @@ function App() {
   const [peRatio, setPeRatio] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].peRatio);
   const [corporateTaxRate, setCorporateTaxRate] = useState(DEFAULT_VALUATION_INPUTS.corporateTaxRate);
   const [taxAbatementRate, setTaxAbatementRate] = useState(DEFAULT_VALUATION_INPUTS.taxAbatementRate);
-  const [sgaExpense, setSgaExpense] = useState(DEFAULT_VALUATION_INPUTS.sgaExpense);
+  const [sgaExpense, setSgaExpense] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].sgaExpense);
   const [shareParamsOpen, setShareParamsOpen] = useState(true);
   const [gpuPricesOpen, setGpuPricesOpen] = useState(false);
   const [scenariosOpen, setScenariosOpen] = useState(true);
@@ -147,6 +147,14 @@ function App() {
     }));
   };
 
+  const updateSgaExpense = (value) => {
+    setSgaExpense(value);
+    setScenarioParameters((prev) => ({
+      ...prev,
+      [selectedScenario]: { ...prev[selectedScenario], sgaExpense: value },
+    }));
+  };
+
   const updateDilutionPercentage = (value) => {
     setDilutionPercentage(value);
     setCurrentShares(getCurrentSharesFromDilution(value));
@@ -158,10 +166,11 @@ function App() {
 
   const loadScenario = (scenarioName) => {
     setSelectedScenario(scenarioName);
-    const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30 };
+    const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30, sgaExpense };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
     setDilutionPercentage(params.dilutionPercentage);
+    setSgaExpense(params.sgaExpense);
     setCurrentShares(scenarioCurrentShares);
     setDirectShares(scenarioCurrentShares);
     setSites(buildScenarioSites(scenarioName));
@@ -172,13 +181,14 @@ function App() {
     const scenarioId = `custom-${Date.now()}`;
     setScenarioParameters((prev) => ({
       ...prev,
-      [scenarioId]: { peRatio, dilutionPercentage },
+      [scenarioId]: { peRatio, dilutionPercentage, sgaExpense },
     }));
     setCustomScenarios([...customScenarios, {
       id: scenarioId,
       name,
       peRatio,
       dilution: dilutionPercentage,
+      sgaExpense,
       enabledSites: sites.filter((site) => site.enabled).map((site) => site.id),
       sites: cloneSites(sites),
     }]);
@@ -201,10 +211,12 @@ function App() {
       peRatio: scenario.peRatio,
       dilutionPercentage: scenario.dilution,
       currentShares: scenario.currentShares,
+      sgaExpense: scenario.sgaExpense,
     };
     const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
     setDilutionPercentage(params.dilutionPercentage);
+    setSgaExpense(params.sgaExpense);
     setCurrentShares(scenarioCurrentShares);
     setDirectShares(scenarioCurrentShares);
 
@@ -290,7 +302,6 @@ function App() {
           scenarioParameters={scenarioParameters}
           corporateTaxRate={corporateTaxRate}
           taxAbatementRate={taxAbatementRate}
-          sgaExpense={sgaExpense}
           useDirectSharesInput={useDirectSharesInput}
           directShares={directShares}
         />
@@ -342,7 +353,7 @@ function App() {
           taxAbatementRate={taxAbatementRate}
           onTaxAbatementRateChange={setTaxAbatementRate}
           sgaExpense={sgaExpense}
-          onSgaExpenseChange={setSgaExpense}
+          onSgaExpenseChange={updateSgaExpense}
           useDirectSharesInput={useDirectSharesInput}
           onUseDirectSharesInputChange={setUseDirectSharesInput}
           dilutionPercentage={dilutionPercentage}

@@ -7,6 +7,8 @@ const hourlyRateForRevenuePerMW = (revenuePerMW, gpusPerMW) =>
 const BASE_HOURLY_RATE = 500000000 / 661169760;
 // Horizon 1-4: $1.94B / 365 / 76000 GPUs / 24 hours
 const MSFT_GB300_HOURLY_RATE = 1940000000 / 365 / 76000 / 24;
+// Childress Block 7 Nvidia: $0.68B ARR / 25000 GPUs / 8760 hours
+const B300_2026_HOURLY_RATE = 680000000 / (25000 * HOURS_PER_YEAR);
 
 const B300_GPUS_PER_MW = 458.33;
 const GB300_GPUS_PER_MW = 460;
@@ -39,7 +41,7 @@ export const GPU_TYPES = {
     name: 'B300 - 2026 Pricing',
     price: 70000,
     gpusPerMW: B300_GPUS_PER_MW,
-    hourlyRate: 4.02472946096,
+    hourlyRate: B300_2026_HOURLY_RATE,
   },
   msftGb3002025: {
     name: 'MSFT GB300 - 2025 Pricing',

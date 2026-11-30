@@ -2,6 +2,8 @@ import React from 'react';
 import { BTC_NET_PROFIT_MARGIN } from '../constants/scenarios';
 import { formatShares, formatValue } from '../utils/formatters';
 
+const NEGATIVE_EPS_NOTE = '(negative reflects negative EPS)';
+
 function ValuationSummary({ title, valuation }) {
   const enabledResults = valuation.siteResults.filter((result) => result.site.enabled);
 
@@ -12,10 +14,12 @@ function ValuationSummary({ title, valuation }) {
         <div className="result-item">
           <label>Share Price</label>
           <div className="result-value highlight">${(Number(valuation.sharePrice) || 0).toFixed(2)}</div>
+          {valuation.sharePrice < 0 && <div className="result-note">{NEGATIVE_EPS_NOTE}</div>}
         </div>
         <div className="result-item">
           <label>Market Cap</label>
           <div className="result-value">{formatValue(valuation.marketCap)}</div>
+          {valuation.marketCap < 0 && <div className="result-note">{NEGATIVE_EPS_NOTE}</div>}
         </div>
         <div className="result-item">
           <label>AI ARR</label>

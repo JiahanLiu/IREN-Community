@@ -26,7 +26,7 @@ Do not run `npm run deploy` unless asked. It bumps the patch version, commits an
 - `src/constants/operational.js`: `SITE_OPERATIONAL_PERCENT` — one row per site, % per year (`null` = off, `0` = on but not earning).
 - `src/constants/gpus.js`: `GPU_TYPES` — one entry per GPU (name, price, hourlyRate, gpusPerMW). Derived maps (`DEFAULT_GPU_PRICES`, etc.) come from this object.
 - `src/constants/sites.js`: `SITES` (static fields + `phases`), `SITE_TYPE_DEFAULTS`, `NEW_SITE_DATA`.
-- `src/constants/scenarios.js`: years, P/E + dilution, BTC revenue, base shares, tax/SG&A defaults.
+- `src/constants/scenarios.js`: years, per-year P/E + dilution + SG&A, BTC revenue, base shares, tax defaults.
 - `src/model/siteData.js`: `buildScenarioSites`, `getEffectiveGpus`, `getEffectiveRevenue`.
 - `src/model/siteProfit.js`: per-type profit and operational %.
 - `src/model/valuation.js`: `calculateValuation` rolls sites up to share price.

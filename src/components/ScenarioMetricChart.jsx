@@ -59,7 +59,6 @@ function ScenarioMetricChart({
   scenarioParameters,
   corporateTaxRate,
   taxAbatementRate,
-  sgaExpense,
   useDirectSharesInput,
   directShares,
 }) {
@@ -75,7 +74,7 @@ function ScenarioMetricChart({
         gpuPrices,
         gpuHourlyRates,
         btcRevenue: getBtcRevenue(scenarioId),
-        sgaExpense,
+        sgaExpense: params.sgaExpense,
         corporateTaxRate,
         taxAbatementRate,
         peRatio: params.peRatio,
@@ -100,7 +99,6 @@ function ScenarioMetricChart({
     gpuHourlyRates,
     gpuPrices,
     scenarioParameters,
-    sgaExpense,
     taxAbatementRate,
     useDirectSharesInput,
   ]);
