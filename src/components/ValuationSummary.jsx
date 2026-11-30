@@ -1,11 +1,14 @@
 import React from 'react';
-import { BTC_NET_PROFIT_MARGIN } from '../constants/scenarios';
+import { BTC_NET_PROFIT_MARGIN, MIRANTIS_NET_PROFIT_MARGIN } from '../constants/scenarios';
 import { formatShares, formatValue } from '../utils/formatters';
 
 const NEGATIVE_EPS_NOTE = '(negative reflects negative EPS)';
 
 function ValuationSummary({ title, valuation }) {
   const enabledResults = valuation.siteResults.filter((result) => result.site.enabled);
+  const hasBtc = valuation.btcRevenue > 0;
+  const hasMirantis = valuation.mirantisRevenue > 0;
+  const hasOtherNetProfit = hasBtc || hasMirantis;
 
   return (
     <div className="results-card">
@@ -46,8 +49,11 @@ function ValuationSummary({ title, valuation }) {
             {result.site.name}: {formatValue(result.revenue)}/yr
           </div>
         ))}
-        {valuation.btcRevenue > 0 && (
+        {hasBtc && (
           <div>BTC: {formatValue(valuation.btcRevenue)}/yr</div>
+        )}
+        {hasMirantis && (
+          <div>Mirantis: {formatValue(valuation.mirantisRevenue)}/yr</div>
         )}
         <div className="calc-steps-total">Total Revenue = {formatValue(valuation.totalAnnualRevenue)}/yr</div>
 
@@ -57,8 +63,11 @@ function ValuationSummary({ title, valuation }) {
             {result.site.name}: {formatValue(result.netProfit)}/yr
           </div>
         ))}
-        {valuation.btcRevenue > 0 && (
+        {hasBtc && (
           <div>BTC: {formatValue(valuation.btcNetProfit)}/yr</div>
+        )}
+        {hasMirantis && (
+          <div>Mirantis: {formatValue(valuation.mirantisNetProfit)}/yr</div>
         )}
         <div className="calc-steps-total">Total Earnings - Tax, SG&A = {formatValue(valuation.totalEarnings)}/yr</div>
 
@@ -68,14 +77,25 @@ function ValuationSummary({ title, valuation }) {
         <div>Tax Abatement and Tax Loss Realization = Corporate Tax × Tax Abatement and Tax Loss Realization Rate = {formatValue(valuation.corporateTax)} × {valuation.taxAbatementRate}% = {formatValue(valuation.taxAbatement)}</div>
         <div>Taxes = Corporate Tax - Tax Abatement and Tax Loss Realization = {formatValue(valuation.corporateTax)} - {formatValue(valuation.taxAbatement)} = {formatValue(valuation.taxes)}</div>
         <div>Net Profit = Pre-tax Net Profits - Taxes = {formatValue(valuation.preTaxNetProfits)} - {formatValue(valuation.taxes)} = {formatValue(valuation.netProfit)}</div>
-        {valuation.btcRevenue > 0 && (
-          <>
-            <div>BTC Net Profit = BTC Revenue × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcRevenue)} × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcNetProfit)} (50% net profit margin because ASIC + GPU paid with dilution)</div>
-            <div>Total Net Profit = Net Profit + BTC Net Profit = {formatValue(valuation.netProfit)} + {formatValue(valuation.btcNetProfit)} = {formatValue(valuation.totalNetProfitWithBtc)}</div>
-          </>
+        {hasBtc && (
+          <div>BTC Net Profit = BTC Revenue × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcRevenue)} × {BTC_NET_PROFIT_MARGIN}% = {formatValue(valuation.btcNetProfit)} (50% net profit margin because ASIC + GPU paid with dilution)</div>
+        )}
+        {hasMirantis && (
+          <div>Mirantis Net Profit = Mirantis Revenue × {MIRANTIS_NET_PROFIT_MARGIN}% = {formatValue(valuation.mirantisRevenue)} × {MIRANTIS_NET_PROFIT_MARGIN}% = {formatValue(valuation.mirantisNetProfit)}</div>
+        )}
+        {hasOtherNetProfit && (
+          <div>
+            Total Net Profit = Net Profit
+            {hasBtc ? ` + BTC Net Profit` : ''}
+            {hasMirantis ? ` + Mirantis Net Profit` : ''}
+            {' = '}{formatValue(valuation.netProfit)}
+            {hasBtc ? ` + ${formatValue(valuation.btcNetProfit)}` : ''}
+            {hasMirantis ? ` + ${formatValue(valuation.mirantisNetProfit)}` : ''}
+            {' = '}{formatValue(valuation.totalNetProfitWithBtc)}
+          </div>
         )}
         <div>
-          Market Cap = {valuation.btcRevenue > 0 ? 'Total Net Profit' : 'Net Profit'} × P/E Ratio = {formatValue(valuation.btcRevenue > 0 ? valuation.totalNetProfitWithBtc : valuation.netProfit)} × {valuation.peRatio} = {formatValue(valuation.marketCap)}
+          Market Cap = {hasOtherNetProfit ? 'Total Net Profit' : 'Net Profit'} × P/E Ratio = {formatValue(hasOtherNetProfit ? valuation.totalNetProfitWithBtc : valuation.netProfit)} × {valuation.peRatio} = {formatValue(valuation.marketCap)}
         </div>
         <div>Share Price = Market Cap / Fully Diluted Shares = {formatValue(valuation.marketCap)} / {formatShares(valuation.fullyDilutedShares)} = ${(Number(valuation.sharePrice) || 0).toFixed(2)}</div>
       </div>

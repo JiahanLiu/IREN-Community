@@ -4,6 +4,7 @@ import {
   SCENARIO_YEARS,
   getBtcRevenue,
   getCurrentSharesFromDilution,
+  getMirantisRevenue,
 } from '../constants/scenarios';
 import { buildScenarioSites } from '../model/siteData';
 import { calculateValuation } from '../model/valuation';
@@ -74,6 +75,7 @@ function ScenarioMetricChart({
         gpuPrices,
         gpuHourlyRates,
         btcRevenue: getBtcRevenue(scenarioId),
+        mirantisRevenue: getMirantisRevenue(scenarioId),
         sgaExpense: params.sgaExpense,
         corporateTaxRate,
         taxAbatementRate,

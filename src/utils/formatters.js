@@ -26,7 +26,7 @@ export const formatPaybackYears = (years) => {
 export const formatValue = (value, prefix = '$', suffix = '') => {
   const numValue = Number(value) || 0;
   if (!isFinite(numValue)) return `${prefix}0M${suffix}`;
-  if (numValue >= 1000) {
+  if (Math.abs(numValue) >= 1000) {
     return `${prefix}${(numValue / 1000).toFixed(2)}B${suffix}`;
   }
   return `${prefix}${numValue.toFixed(0)}M${suffix}`;
@@ -40,7 +40,7 @@ export const formatValue = (value, prefix = '$', suffix = '') => {
 export const formatShares = (value) => {
   const numValue = Number(value) || 0;
   if (!isFinite(numValue)) return '0M';
-  if (numValue >= 1000) {
+  if (Math.abs(numValue) >= 1000) {
     return `${(numValue / 1000).toFixed(2)}B`;
   }
   return `${numValue.toFixed(1)}M`;

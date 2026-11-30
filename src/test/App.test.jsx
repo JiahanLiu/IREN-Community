@@ -7,7 +7,7 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$91.86');
+    expect(sharePrice).toHaveTextContent('$78.57');
   });
 });
 
@@ -22,6 +22,9 @@ describe('negative EPS note', () => {
     const marketCapItem = within(resultGrid).getByText('Market Cap').closest('.result-item');
     expect(shareItem).toHaveTextContent('(negative reflects negative EPS)');
     expect(marketCapItem).toHaveTextContent('(negative reflects negative EPS)');
+    const marketCapValue = marketCapItem.querySelector('.result-value');
+    expect(marketCapValue).toHaveTextContent('$-5.70B');
+    expect(marketCapValue).not.toHaveTextContent('M');
   });
 });
 
@@ -35,6 +38,30 @@ describe('CY2025 BTC', () => {
     expect(calcSteps).toHaveTextContent('BTC: $757M/yr');
     expect(calcSteps).toHaveTextContent('BTC Net Profit = BTC Revenue × 50%');
     expect(calcSteps).toHaveTextContent('Market Cap = Total Net Profit × P/E Ratio');
+    expect(calcSteps).not.toHaveTextContent('Mirantis:');
+  });
+});
+
+describe('Mirantis revenue', () => {
+  it('includes $45M of Mirantis revenue in CY2026 alongside BTC', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
+
+    const calcSteps = document.querySelector('.calc-steps');
+    expect(calcSteps).toHaveTextContent('Mirantis: $45M/yr');
+    expect(calcSteps).toHaveTextContent('Mirantis Net Profit = Mirantis Revenue × 85%');
+    expect(calcSteps).toHaveTextContent('BTC Net Profit = BTC Revenue × 50%');
+    expect(calcSteps).toHaveTextContent('Total Net Profit = Net Profit + BTC Net Profit + Mirantis Net Profit');
+  });
+
+  it('includes $120M of Mirantis revenue in CY2027 with no BTC', () => {
+    render(<App />);
+
+    const calcSteps = document.querySelector('.calc-steps');
+    expect(calcSteps).toHaveTextContent('Mirantis: $120M/yr');
+    expect(calcSteps).toHaveTextContent('Mirantis Net Profit = Mirantis Revenue × 85%');
+    expect(calcSteps).toHaveTextContent('Total Net Profit = Net Profit + Mirantis Net Profit');
+    expect(calcSteps).not.toHaveTextContent('BTC:');
   });
 });
 
@@ -61,6 +88,6 @@ describe('live edits', () => {
     const calcSteps = document.querySelector('.calc-steps');
     expect(calcSteps).not.toHaveTextContent('Prince George: $500M/yr');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$91.86');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$78.57');
   });
 });

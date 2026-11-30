@@ -21,6 +21,10 @@ export const BTC_REVENUE_BY_SCENARIO = { '2025': 756.81, '2026': 219 }; // $M
 export const BTC_NET_PROFIT_MARGIN = 50; // percentage
 export const getBtcRevenue = (scenarioId) => BTC_REVENUE_BY_SCENARIO[scenarioId] || 0;
 
+export const MIRANTIS_REVENUE_BY_SCENARIO = { '2026': 45, '2027': 120, '2028': 120, '2029': 120, '2030': 120 }; // $M
+export const MIRANTIS_NET_PROFIT_MARGIN = 85; // percentage
+export const getMirantisRevenue = (scenarioId) => MIRANTIS_REVENUE_BY_SCENARIO[scenarioId] || 0;
+
 export const DEFAULT_VALUATION_INPUTS = {
   corporateTaxRate: 21,
   taxAbatementRate: 85,

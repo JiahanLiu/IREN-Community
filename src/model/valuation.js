@@ -1,4 +1,4 @@
-import { BTC_NET_PROFIT_MARGIN } from '../constants/scenarios';
+import { BTC_NET_PROFIT_MARGIN, MIRANTIS_NET_PROFIT_MARGIN } from '../constants/scenarios';
 import { calculateSiteNetProfit } from './siteProfit';
 import { getItLoadMW } from './units';
 
@@ -7,6 +7,7 @@ export const calculateValuation = ({
   gpuPrices,
   gpuHourlyRates,
   btcRevenue = 0,
+  mirantisRevenue = 0,
   sgaExpense = 0,
   corporateTaxRate = 0,
   taxAbatementRate = 0,
@@ -26,14 +27,15 @@ export const calculateValuation = ({
   ), 0);
 
   const btcNetProfit = btcRevenue * BTC_NET_PROFIT_MARGIN / 100;
-  const totalAnnualRevenue = totalSiteRevenue + btcRevenue;
-  const totalEarnings = totalSiteNetProfit + btcNetProfit;
+  const mirantisNetProfit = mirantisRevenue * MIRANTIS_NET_PROFIT_MARGIN / 100;
+  const totalAnnualRevenue = totalSiteRevenue + btcRevenue + mirantisRevenue;
+  const totalEarnings = totalSiteNetProfit + btcNetProfit + mirantisNetProfit;
   const preTaxNetProfits = totalSiteNetProfit - (sgaExpense || 0);
   const corporateTax = preTaxNetProfits * ((corporateTaxRate || 0) / 100);
   const taxAbatement = corporateTax * ((taxAbatementRate || 0) / 100);
   const taxes = corporateTax - taxAbatement;
   const netProfit = preTaxNetProfits - taxes;
-  const totalNetProfitWithBtc = netProfit + btcNetProfit;
+  const totalNetProfitWithBtc = netProfit + btcNetProfit + mirantisNetProfit;
   const marketCap = totalNetProfitWithBtc * (peRatio || 0);
   const fullyDilutedShares = shares || 0;
   const sharePrice = fullyDilutedShares > 0 ? marketCap / fullyDilutedShares : 0;
@@ -48,6 +50,8 @@ export const calculateValuation = ({
     totalActiveMW,
     btcRevenue,
     btcNetProfit,
+    mirantisRevenue,
+    mirantisNetProfit,
     sgaExpense: sgaExpense || 0,
     preTaxNetProfits,
     corporateTaxRate: corporateTaxRate || 0,

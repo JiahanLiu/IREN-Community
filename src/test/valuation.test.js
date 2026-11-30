@@ -6,17 +6,18 @@ import {
   SCENARIO_YEARS,
   getBtcRevenue,
   getCurrentSharesFromDilution,
+  getMirantisRevenue,
 } from '../constants/scenarios';
 import { buildScenarioSites } from '../model/siteData';
 import { calculateValuation } from '../model/valuation';
 
 const GOLDEN = {
   '2025': { sharePrice: 17.560597076531984, marketCap: 6193.62258889283, annualRevenue: 764.31, earnings: 381.4952463146239, activeMW: 45.45454545454545 },
-  '2026': { sharePrice: -13.782567726128965, marketCap: -5847.917299317841, annualRevenue: 960.733668514, earnings: 354.91384411697095, activeMW: 372.72727272727275 },
-  '2027': { sharePrice: 91.86439074704457, marketCap: 45360.798863075666, annualRevenue: 7688.208116982, earnings: 2673.4454873753502, activeMW: 863.6363636363636 },
-  '2028': { sharePrice: 308.26126077545604, marketCap: 157649.43267947983, annualRevenue: 20726.662043, earnings: 9138.845259653062, activeMW: 1863.6363636363635 },
-  '2029': { sharePrice: 556.2832378981376, marketCap: 284491.59210967604, annualRevenue: 45359.99537632, earnings: 22081.753234727934, activeMW: 2790.30303030303 },
-  '2030': { sharePrice: 727.6765410986552, marketCap: 372144.6982659687, annualRevenue: 66559.99537628001, earnings: 33220.7105718438, activeMW: 3323.6363636363635 },
+  '2026': { sharePrice: -13.427989553631594, marketCap: -5697.470454425734, annualRevenue: 963.6129616000001, earnings: 359.88338340007294, activeMW: 372.72727272727275 },
+  '2027': { sharePrice: 78.57397927350311, marketCap: 38798.259485670365, annualRevenue: 7331.88012305, earnings: 2399.0886726141607, activeMW: 863.6363636363636 },
+  '2028': { sharePrice: 296.68837051101366, marketCap: 151730.88300489003, annualRevenue: 20326.653316, earnings: 8829.975374542593, activeMW: 1863.6363636363635 },
+  '2029': { sharePrice: 548.182214713028, marketCap: 280348.6073374632, annualRevenue: 44959.986649319995, earnings: 21772.883349617463, activeMW: 2790.30303030303 },
+  '2030': { sharePrice: 720.7328069399896, marketCap: 368593.5684612148, annualRevenue: 66159.98664928, earnings: 32911.84068673333, activeMW: 3323.6363636363635 },
 };
 
 describe('default scenario valuations', () => {
@@ -27,6 +28,7 @@ describe('default scenario valuations', () => {
       gpuPrices: DEFAULT_GPU_PRICES,
       gpuHourlyRates: DEFAULT_GPU_HOURLY_RATES,
       btcRevenue: getBtcRevenue(year),
+      mirantisRevenue: getMirantisRevenue(year),
       ...DEFAULT_VALUATION_INPUTS,
       sgaExpense: params.sgaExpense,
       peRatio: params.peRatio,
@@ -88,5 +90,45 @@ describe('valuation roll-up', () => {
     expect(valuation.marketCap).toBeCloseTo(8600);
     expect(valuation.sharePrice).toBeCloseTo(86);
     expect(valuation.totalActiveMW).toBeCloseTo(50);
+    expect(valuation.mirantisRevenue).toBe(0);
+    expect(valuation.mirantisNetProfit).toBe(0);
+  });
+
+  it('adds Mirantis revenue and after-tax net profit the same way as BTC', () => {
+    const site = {
+      id: 'colo',
+      name: 'Colo',
+      type: 'Colocation',
+      enabled: true,
+      data: {
+        loadInputMode: 'total',
+        sizeValue: 50,
+        sizeUnit: 'MW',
+        pue: 1,
+        revenuePerMW: 40,
+        dcCostPerMW: 20,
+        dcLifetime: 1,
+        operationalPercent: 100,
+      },
+    };
+
+    const valuation = calculateValuation({
+      sites: [site],
+      gpuPrices: {},
+      gpuHourlyRates: {},
+      mirantisRevenue: 120,
+      sgaExpense: 100,
+      corporateTaxRate: 20,
+      taxAbatementRate: 50,
+      peRatio: 10,
+      shares: 100,
+    });
+
+    expect(valuation.mirantisNetProfit).toBeCloseTo(102);
+    expect(valuation.totalAnnualRevenue).toBeCloseTo(2120);
+    expect(valuation.totalEarnings).toBeCloseTo(1102);
+    expect(valuation.netProfit).toBeCloseTo(810);
+    expect(valuation.totalNetProfitWithBtc).toBeCloseTo(912);
+    expect(valuation.marketCap).toBeCloseTo(9120);
   });
 });

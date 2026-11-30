@@ -21,6 +21,7 @@ import {
   DEFAULT_VALUATION_INPUTS,
   getBtcRevenue,
   getCurrentSharesFromDilution,
+  getMirantisRevenue,
 } from './constants/scenarios';
 import { buildScenarioSites } from './model/siteData';
 import { calculateValuation } from './model/valuation';
@@ -257,6 +258,7 @@ function App() {
     gpuPrices,
     gpuHourlyRates,
     btcRevenue: getBtcRevenue(selectedScenario),
+    mirantisRevenue: getMirantisRevenue(selectedScenario),
     sgaExpense,
     corporateTaxRate,
     taxAbatementRate,

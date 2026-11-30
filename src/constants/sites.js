@@ -180,7 +180,7 @@ export const SITES = [
     phases: {
       2025: {
         sizeMW: 75,
-        gpus: gpus({ b3002027: 25000 }),
+        gpus: gpus({ b3002026: 25000 }),
       },
     },
   },
