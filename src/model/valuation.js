@@ -1,6 +1,6 @@
 import { BTC_NET_PROFIT_MARGIN, MIRANTIS_NET_PROFIT_MARGIN } from '../constants/scenarios';
 import { calculateSiteNetProfit } from './siteProfit';
-import { getItLoadMW } from './units';
+import { getUsedItLoadMW } from './units';
 
 export const calculateValuation = ({
   sites = [],
@@ -23,7 +23,7 @@ export const calculateValuation = ({
   const totalSiteRevenue = siteResults.reduce((sum, result) => sum + result.revenue, 0);
   const totalSiteNetProfit = siteResults.reduce((sum, result) => sum + result.netProfit, 0);
   const totalActiveMW = siteResults.reduce((sum, result) => (
-    result.site.enabled ? sum + getItLoadMW(result.site.data) : sum
+    result.site.enabled ? sum + getUsedItLoadMW(result.site.data) : sum
   ), 0);
 
   const btcNetProfit = btcRevenue * BTC_NET_PROFIT_MARGIN / 100;

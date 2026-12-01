@@ -17,7 +17,7 @@ const METRICS = {
   marketCap: { label: 'Market cap', formatter: (value) => formatValue(value) },
   annualRevenue: { label: 'Annual revenue', formatter: (value) => formatValue(value, '$', '/yr') },
   earningsBeforeTaxSga: { label: 'Earnings - Tax, SG&A', formatter: (value) => formatValue(value, '$', '/yr') },
-  activeMW: { label: 'MWs Active', formatter: (value) => `${Math.round(value).toLocaleString()}MW` },
+  activeMW: { label: 'MWs Active (IT)', formatter: (value) => `${Math.round(value).toLocaleString()}MW` },
 };
 
 const X_AXIS_OPTIONS = [

@@ -3,18 +3,17 @@ import { HOURS_PER_YEAR } from '../model/units';
 const hourlyRateForRevenuePerMW = (revenuePerMW, gpusPerMW) =>
   (revenuePerMW * 1e6) / (gpusPerMW * HOURS_PER_YEAR);
 
-// 2025 cloud rates were derived from $500M / (76k GPUs * 8760 hours) times a type multiplier.
-const BASE_HOURLY_RATE = 500000000 / 661169760;
+// Prince George - Air Cooled: $500M ARR / multiplier-weighted B200, B300, MI350X GPU-hours.
+const BASE_HOURLY_RATE = 500000000 / ((9700 * 3.08 + 9400 * 3.85 + 1100 * 2.91) * HOURS_PER_YEAR);
 // Horizon 1-4: $1.94B / 365 / 76000 GPUs / 24 hours
 const MSFT_GB300_HOURLY_RATE = 1940000000 / 365 / 76000 / 24;
-// Childress Block 7 Nvidia: $0.68B ARR / 25000 GPUs / 8760 hours
-const B300_2026_HOURLY_RATE = 680000000 / (25000 * HOURS_PER_YEAR);
+// Childress Hall 4-6 Nvidia: $0.68B ARR / 20000 GPUs / 8760 hours
+const B300_2026_HOURLY_RATE = 680000000 / (20000 * HOURS_PER_YEAR);
 
 const B300_GPUS_PER_MW = 458.33;
-const GB300_GPUS_PER_MW = 460;
+const GB300_GPUS_PER_MW = B300_GPUS_PER_MW;
 const B200_GPUS_PER_MW = 518.13; // 1000 / 1.93 kW per GPU (ancillary included)
 const VERA_RUBIN_GPUS_PER_MW = 303; // GIGABYTE/Schneider Rubin design
-const MSFT_GB300_GPUS_PER_MW = 380; // Horizon 1-4: 76000 / 200 MW IT
 
 // Key = type + pricing year, newest pricing year first.
 // price: $/GPU. hourlyRate: $/GPU-hr. gpusPerMW: GPUs per MW of IT load.
@@ -37,6 +36,12 @@ export const GPU_TYPES = {
     gpusPerMW: B300_GPUS_PER_MW,
     hourlyRate: hourlyRateForRevenuePerMW(22, B300_GPUS_PER_MW),
   },
+  gb3002026: {
+    name: 'GB300 - 2026 Pricing',
+    price: 80167,
+    gpusPerMW: GB300_GPUS_PER_MW,
+    hourlyRate: hourlyRateForRevenuePerMW(15.58, GB300_GPUS_PER_MW),
+  },
   b3002026: {
     name: 'B300 - 2026 Pricing',
     price: 70000,
@@ -46,14 +51,8 @@ export const GPU_TYPES = {
   msftGb3002025: {
     name: 'MSFT GB300 - 2025 Pricing',
     price: 76315.78,
-    gpusPerMW: MSFT_GB300_GPUS_PER_MW,
-    hourlyRate: MSFT_GB300_HOURLY_RATE,
-  },
-  gb300: {
-    name: 'GB300 - 2025 Pricing',
-    price: 80167,
     gpusPerMW: GB300_GPUS_PER_MW,
-    hourlyRate: BASE_HOURLY_RATE * 5.11,
+    hourlyRate: MSFT_GB300_HOURLY_RATE,
   },
   b300: {
     name: 'B300 - 2025 Pricing',

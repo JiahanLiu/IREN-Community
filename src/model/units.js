@@ -14,3 +14,6 @@ export const getItLoadMW = (data = {}) => {
   const sizeMW = toMW(data.sizeValue, data.sizeUnit ?? 'MW');
   return sizeMW / (data.pue || 1);
 };
+
+export const getUsedItLoadMW = (data = {}) =>
+  Math.max(0, getItLoadMW(data) - (Number(data.unusedItLoadMW) || 0));

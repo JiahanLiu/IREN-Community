@@ -7,7 +7,7 @@ import GPUCountsSection from '../shared/GPUCountsSection';
 import NumberField from '../shared/NumberField';
 import YesNoField from '../shared/YesNoField';
 import { getEffectiveGpus, getEffectiveRevenue } from '../../model/siteData';
-import { getItLoadMW } from '../../model/units';
+import { getUsedItLoadMW } from '../../model/units';
 
 function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, updateSiteName, toggleSite, toggleAccordion, deleteSite }) {
   const update = (field, value) => {
@@ -55,6 +55,7 @@ function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, 
                     pue={site.data.pue}
                     itLoad={site.data.itLoad}
                     itLoadUnit={site.data.itLoadUnit}
+                    unusedItLoadMW={site.data.unusedItLoadMW ?? 0}
                     onModeChange={(mode) => update('loadInputMode', mode)}
                     onSizeValueChange={(value) => handleNumberChange('sizeValue', value)}
                     onSizeValueBlur={(value) => handleNumberBlur('sizeValue', value)}
@@ -64,6 +65,8 @@ function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, 
                     onItLoadChange={(value) => handleNumberChange('itLoad', value)}
                     onItLoadBlur={(value) => handleNumberBlur('itLoad', value)}
                     onItLoadUnitChange={(value) => update('itLoadUnit', value)}
+                    onUnusedItLoadChange={(value) => handleNumberChange('unusedItLoadMW', value)}
+                    onUnusedItLoadBlur={(value) => handleNumberBlur('unusedItLoadMW', value)}
                   />
 
                   <YesNoField
@@ -73,7 +76,7 @@ function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, 
                       if (enabled) {
                         updateSite(site.id, {
                           autoscaleGPUs: true,
-                          defaultDCITLoad: getItLoadMW(site.data),
+                          defaultDCITLoad: getUsedItLoadMW(site.data),
                         });
                       } else {
                         updateSite(site.id, {

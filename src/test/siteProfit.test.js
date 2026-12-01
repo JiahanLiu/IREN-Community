@@ -152,6 +152,41 @@ describe('site profit by type', () => {
     expect(result.totalCashflow20yr).toBeCloseTo(2000 - 4 - 10 - interest20yr);
   });
 
+  it('puts paid-off GPU cash back into IREN Cloud 20-year cashflow and payback', () => {
+    const unpaid = calculateSiteNetProfit(irenCloudSite, { b300: 1000 }, {});
+    const paid = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...irenCloudSite.data, gpuPaidOffPercent: 50 } },
+      { b300: 1000 },
+      {},
+    );
+
+    expect(paid.netProfit).toBeCloseTo(unpaid.netProfit);
+    expect(paid.totalCashflow20yr).toBeCloseTo(unpaid.totalCashflow20yr);
+    expect(paid.paybackPeriod).toBeCloseTo(unpaid.paybackPeriod);
+    expect(paid.steps).toContain('20-Year GPU Cost: $1.00M × 4 = $4.00M (includes 50% paid off)');
+    expect(paid.steps).toContain('Payback Period: ($1.00M + $0.00M + $0.00M) / $100.00M/yr = 0.0 years');
+  });
+
+  it('depreciates all IREN Cloud GPUs but only finances the unpaid portion', () => {
+    const withDebt = { ...irenCloudSite.data, interestRate: 10 };
+    const unpaid = calculateSiteNetProfit({ ...irenCloudSite, data: withDebt }, { b300: 100000 }, {});
+    const paid = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...withDebt, gpuPaidOffPercent: 50 } },
+      { b300: 100000 },
+      {},
+    );
+    const interestPerYear = (result) => Number(
+      result.steps.find((step) => step.startsWith('Average Interest/yr:')).match(/= \$([0-9.]+)M\/yr$/)[1]
+    );
+
+    expect(paid.steps).toContain('Financed GPU Cost: $100.00M × (1 - 50% paid off) = $50.00M');
+    expect(paid.steps).toContain('GPU Debt: $50.00M - $0.00M = $50.00M');
+    expect(paid.steps).toContain('GPU Depreciation: $100.00M / 5 yrs = $20.00M/yr');
+    expect(unpaid.steps).toContain('GPU Depreciation: $100.00M / 5 yrs = $20.00M/yr');
+    expect(interestPerYear(paid)).toBeCloseTo(interestPerYear(unpaid) / 2, 1);
+    expect(paid.netProfit).toBeCloseTo(100 - 20 - interestPerYear(paid), 1);
+  });
+
   it('computes hyperscaler profit from contract revenue and hardware cost', () => {
     const result = calculateSiteNetProfit(hyperscalerSite, {}, {});
 
@@ -230,5 +265,34 @@ describe('effective GPUs and revenue', () => {
 
     expect(getEffectiveGpus(doubled.data).b300).toBe(200);
     expect(getEffectiveRevenue(doubled, rates)).toBeCloseTo(getEffectiveRevenue(base, rates) * 2);
+  });
+
+  it('autoscales GPUs from used IT and keeps hyperscaler DC cost on total IT', () => {
+    const base = {
+      ...hyperscalerSite,
+      data: {
+        ...hyperscalerSite.data,
+        autoscaleGPUs: true,
+        autoCalculateRevenue: true,
+        hardwareMode: 'gpus',
+        defaultDCITLoad: 10,
+        gpus: gpus({ b300: 100 }),
+        unusedItLoadMW: 0,
+        dcCostPerMW: 2,
+        interestRate: 10,
+      },
+    };
+    const unused = {
+      ...base,
+      data: { ...base.data, unusedItLoadMW: 5 },
+    };
+
+    expect(getEffectiveGpus(unused.data).b300).toBe(50);
+    expect(getEffectiveGpus(base.data).b300).toBe(100);
+
+    const result = calculateSiteNetProfit(unused, { b300: 1000 }, DEFAULT_GPU_HOURLY_RATES);
+    expect(result.steps).toContain('DC Debt: $20.00M');
+    expect(result.steps).toContain('Unused IT Load: 5.00 MW');
+    expect(result.steps).toContain('Used IT Load: 5.00 MW');
   });
 });

@@ -7,7 +7,7 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$64.49');
+    expect(sharePrice).toHaveTextContent('$82.56');
     expect(screen.getByText(
       'Fully Diluted Shares = 352.7M × (1 + 40%) + 18.2M CEO Compensation = 512.0M',
     )).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe('negative EPS note', () => {
     expect(shareItem).toHaveTextContent('(negative reflects negative EPS)');
     expect(marketCapItem).toHaveTextContent('(negative reflects negative EPS)');
     const marketCapValue = marketCapItem.querySelector('.result-value');
-    expect(marketCapValue).toHaveTextContent('$-4.34B');
+    expect(marketCapValue).toHaveTextContent('$-4.30B');
     expect(marketCapValue).not.toHaveTextContent('M');
   });
 });
@@ -38,7 +38,7 @@ describe('CY2025 BTC', () => {
 
     expect(screen.getByRole('heading', { name: 'CY2025 Valuation Summary' })).toBeInTheDocument();
     const calcSteps = document.querySelector('.calc-steps');
-    expect(calcSteps).toHaveTextContent('BTC: $757M/yr');
+    expect(calcSteps).toHaveTextContent('BTC: $757M');
     expect(calcSteps).toHaveTextContent('BTC Net Profit = BTC Revenue × 50%');
     expect(calcSteps).toHaveTextContent('Market Cap = Total Net Profit × P/E Ratio');
     expect(calcSteps).not.toHaveTextContent('Mirantis:');
@@ -51,7 +51,7 @@ describe('Mirantis revenue', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
 
     const calcSteps = document.querySelector('.calc-steps');
-    expect(calcSteps).toHaveTextContent('Mirantis: $45M/yr');
+    expect(calcSteps).toHaveTextContent('Mirantis: $45M');
     expect(calcSteps).toHaveTextContent('Mirantis Net Profit = Mirantis Revenue × 85%');
     expect(calcSteps).toHaveTextContent('BTC Net Profit = BTC Revenue × 50%');
     expect(calcSteps).toHaveTextContent('Total Net Profit = Net Profit + BTC Net Profit + Mirantis Net Profit');
@@ -61,7 +61,7 @@ describe('Mirantis revenue', () => {
     render(<App />);
 
     const calcSteps = document.querySelector('.calc-steps');
-    expect(calcSteps).toHaveTextContent('Mirantis: $120M/yr');
+    expect(calcSteps).toHaveTextContent('Mirantis: $120M');
     expect(calcSteps).toHaveTextContent('Mirantis Net Profit = Mirantis Revenue × 85%');
     expect(calcSteps).toHaveTextContent('Total Net Profit = Net Profit + Mirantis Net Profit');
     expect(calcSteps).not.toHaveTextContent('BTC:');
@@ -79,7 +79,7 @@ describe('live edits', () => {
     fireEvent.blur(input);
 
     const calcSteps = document.querySelector('.calc-steps');
-    expect(calcSteps).toHaveTextContent('Prince George: $250M/yr');
+    expect(calcSteps).toHaveTextContent('Prince George - Air Cooled: $250M');
   });
 
   it('updates the summary when a GPU hourly rate changes', () => {
@@ -89,8 +89,8 @@ describe('live edits', () => {
     fireEvent.blur(rateInput);
 
     const calcSteps = document.querySelector('.calc-steps');
-    expect(calcSteps).not.toHaveTextContent('Prince George: $500M/yr');
+    expect(calcSteps).not.toHaveTextContent('Prince George - Air Cooled: $500M');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$64.49');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$82.56');
   });
 });

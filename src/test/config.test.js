@@ -23,6 +23,22 @@ describe('operational table', () => {
       });
     });
   });
+
+  it('keeps off sites disabled and uses their off-year operational %', () => {
+    const byId = (year, id) => buildScenarioSites(year).find((site) => site.id === id);
+
+    const mackenzie2025 = byId('2025', 'mackenzie');
+    expect(mackenzie2025.enabled).toBe(false);
+    expect(mackenzie2025.data.operationalPercent).toBe(0);
+    expect(mackenzie2025.data.gpus.b3002026).toBe(33333);
+
+    const canalFlats2026 = byId('2026', 'canal-flats');
+    expect(canalFlats2026.enabled).toBe(false);
+    expect(canalFlats2026.data.operationalPercent).toBe(0);
+    expect(canalFlats2026.data.gpus.gb3002027).toBe(12500);
+
+    expect(byId('2025', 'horizon-5-6').data.operationalPercent).toBe(100);
+  });
 });
 
 describe('GPU types', () => {

@@ -37,7 +37,7 @@ function ValuationSummary({ title, valuation }) {
           <div className="result-value">{formatValue(valuation.totalEarnings, '$', '/yr')}</div>
         </div>
         <div className="result-item">
-          <label>MWs Active</label>
+          <label>MWs Active (IT)</label>
           <div className="result-value">{Math.round(valuation.totalActiveMW).toLocaleString()}MW</div>
         </div>
       </div>
@@ -46,30 +46,30 @@ function ValuationSummary({ title, valuation }) {
         <div className="calc-steps-section-header">Revenue Split:</div>
         {enabledResults.map((result) => (
           <div key={result.site.id}>
-            {result.site.name}: {formatValue(result.revenue)}/yr
+            {result.site.name}: {formatValue(result.revenue)}
           </div>
         ))}
         {hasBtc && (
-          <div>BTC: {formatValue(valuation.btcRevenue)}/yr</div>
+          <div>BTC: {formatValue(valuation.btcRevenue)}</div>
         )}
         {hasMirantis && (
-          <div>Mirantis: {formatValue(valuation.mirantisRevenue)}/yr</div>
+          <div>Mirantis: {formatValue(valuation.mirantisRevenue)}</div>
         )}
-        <div className="calc-steps-total">Total Revenue = {formatValue(valuation.totalAnnualRevenue)}/yr</div>
+        <div className="calc-steps-total">Total Revenue = {formatValue(valuation.totalAnnualRevenue)}</div>
 
         <div className="calc-steps-section-header calc-steps-section-header-margin">Earnings - Tax, SG&A Split:</div>
         {enabledResults.map((result) => (
           <div key={result.site.id}>
-            {result.site.name}: {formatValue(result.netProfit)}/yr
+            {result.site.name}: {formatValue(result.netProfit)}
           </div>
         ))}
         {hasBtc && (
-          <div>BTC: {formatValue(valuation.btcNetProfit)}/yr</div>
+          <div>BTC: {formatValue(valuation.btcNetProfit)}</div>
         )}
         {hasMirantis && (
-          <div>Mirantis: {formatValue(valuation.mirantisNetProfit)}/yr</div>
+          <div>Mirantis: {formatValue(valuation.mirantisNetProfit)}</div>
         )}
-        <div className="calc-steps-total">Total Earnings - Tax, SG&A = {formatValue(valuation.totalEarnings)}/yr</div>
+        <div className="calc-steps-total">Total Earnings - Tax, SG&A = {formatValue(valuation.totalEarnings)}</div>
 
         <div className="calc-steps-section-header calc-steps-section-header-margin">Net Profit and Share Price Calculations:</div>
         <div>Pre-tax Net Profits = Earnings - Tax, SG&A - SG&A = {formatValue(valuation.totalSiteNetProfit)} - {formatValue(valuation.sgaExpense)} = {formatValue(valuation.preTaxNetProfits)}</div>

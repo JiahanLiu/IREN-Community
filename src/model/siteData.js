@@ -1,7 +1,7 @@
 import { gpus } from '../constants/gpus';
-import { SITE_OPERATIONAL_PERCENT } from '../constants/operational';
+import { OFF_SITE_OPERATIONAL_PERCENT, SITE_OPERATIONAL_PERCENT } from '../constants/operational';
 import { SITES, SITE_TYPE_DEFAULTS } from '../constants/sites';
-import { HOURS_PER_YEAR, getItLoadMW } from './units';
+import { HOURS_PER_YEAR, getUsedItLoadMW } from './units';
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
@@ -24,7 +24,7 @@ export const getEffectiveGpus = (data = {}) => {
   const baseline = gpus(data.gpus);
   if (!data.autoscaleGPUs) return baseline;
 
-  const currentLoad = getItLoadMW(data);
+  const currentLoad = getUsedItLoadMW(data);
   const defaultLoad = data.defaultDCITLoad || currentLoad;
   const ratio = defaultLoad > 0 ? currentLoad / defaultLoad : 1;
 
@@ -73,13 +73,14 @@ export const buildScenarioSites = (scenarioId) => {
   return SITES.map((site) => {
     const operational = SITE_OPERATIONAL_PERCENT[site.id]?.[year];
     const enabled = operational != null;
-    const operationalPercent = enabled ? operational : 100;
+    const operationalPercent = enabled ? operational : (OFF_SITE_OPERATIONAL_PERCENT[site.id] ?? 100);
     const phase = getMergedPhase(site, year);
     const typeDefaults = SITE_TYPE_DEFAULTS[site.type] || {};
     const { id, name, type, phases, ...siteFields } = site;
     const pue = phase.pue ?? siteFields.pue ?? typeDefaults.pue ?? 1;
     const sizeMW = phase.sizeMW ?? 0;
     const itLoad = sizeMW / pue;
+    const unusedItLoadMW = phase.unusedItLoadMW ?? siteFields.unusedItLoadMW ?? typeDefaults.unusedItLoadMW ?? 0;
     const gpuMap = gpus(phase.gpus || {});
 
     const data = {
@@ -92,8 +93,9 @@ export const buildScenarioSites = (scenarioId) => {
       itLoad,
       itLoadUnit: 'MW',
       pue,
+      unusedItLoadMW,
       gpus: clone(gpuMap),
-      defaultDCITLoad: itLoad,
+      defaultDCITLoad: Math.max(0, itLoad - unusedItLoadMW),
       operationalPercent,
     };
     delete data.sizeMW;

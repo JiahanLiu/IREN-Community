@@ -8,6 +8,7 @@ function LoadInputSection({
   pue,
   itLoad,
   itLoadUnit,
+  unusedItLoadMW,
   onModeChange,
   onSizeValueChange,
   onSizeValueBlur,
@@ -17,12 +18,37 @@ function LoadInputSection({
   onItLoadChange,
   onItLoadBlur,
   onItLoadUnitChange,
+  onUnusedItLoadChange,
+  onUnusedItLoadBlur,
 }) {
   const totalLoadMW = toMW(sizeValue, sizeUnit);
   const derivedItLoadMW = totalLoadMW / (Number(pue) || 1);
+  const directItLoadMW = toMW(itLoad, itLoadUnit);
+  const totalItLoadMW = loadInputMode === 'direct' ? directItLoadMW : derivedItLoadMW;
   const derivedItLoadDisplay = derivedItLoadMW >= 1000
     ? `${(derivedItLoadMW / 1000).toFixed(2)} GW`
     : `${derivedItLoadMW.toFixed(1)} MW`;
+
+  const clampUnused = (value) => {
+    const parsed = parseFloat(value);
+    if (value === '' || Number.isNaN(parsed)) return 0;
+    return Math.min(Math.max(parsed, 0), totalItLoadMW);
+  };
+
+  const unusedField = (
+    <>
+      <span className="unused-it-load-label">Unused MW IT</span>
+      <input
+        type="number"
+        step="0.01"
+        aria-label="Unused MW IT"
+        className="unused-it-load-input"
+        value={unusedItLoadMW ?? 0}
+        onChange={(e) => onUnusedItLoadChange(e.target.value)}
+        onBlur={(e) => onUnusedItLoadBlur(String(clampUnused(e.target.value)))}
+      />
+    </>
+  );
 
   return (
     <>
@@ -79,6 +105,7 @@ function LoadInputSection({
                 onChange={(e) => onPueChange(e.target.value)}
                 onBlur={(e) => onPueBlur(e.target.value)}
               />
+              {unusedField}
               <span className="derived-it-load">
                 IT Load: <strong>{derivedItLoadDisplay}</strong>
               </span>
@@ -88,20 +115,23 @@ function LoadInputSection({
       ) : (
         <div className="input-row">
           <label>IT Load</label>
-          <div className="input-with-unit">
-            <input
-              type="number"
-              value={itLoad ?? 0}
-              onChange={(e) => onItLoadChange(e.target.value)}
-              onBlur={(e) => onItLoadBlur(e.target.value)}
-            />
-            <select
-              value={itLoadUnit || 'MW'}
-              onChange={(e) => onItLoadUnitChange(e.target.value)}
-            >
-              <option value="MW">MW</option>
-              <option value="GW">GW</option>
-            </select>
+          <div className="pue-with-it-load">
+            <div className="input-with-unit">
+              <input
+                type="number"
+                value={itLoad ?? 0}
+                onChange={(e) => onItLoadChange(e.target.value)}
+                onBlur={(e) => onItLoadBlur(e.target.value)}
+              />
+              <select
+                value={itLoadUnit || 'MW'}
+                onChange={(e) => onItLoadUnitChange(e.target.value)}
+              >
+                <option value="MW">MW</option>
+                <option value="GW">GW</option>
+              </select>
+            </div>
+            {unusedField}
           </div>
         </div>
       )}

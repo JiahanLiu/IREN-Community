@@ -48,6 +48,7 @@ function ColocationSite({ site, result, updateSite, updateSiteName, toggleSite, 
                     pue={site.data.pue}
                     itLoad={site.data.itLoad}
                     itLoadUnit={site.data.itLoadUnit}
+                    unusedItLoadMW={site.data.unusedItLoadMW ?? 0}
                     onModeChange={(mode) => update('loadInputMode', mode)}
                     onSizeValueChange={(value) => handleNumberChange('sizeValue', value)}
                     onSizeValueBlur={(value) => handleNumberBlur('sizeValue', value)}
@@ -57,6 +58,8 @@ function ColocationSite({ site, result, updateSite, updateSiteName, toggleSite, 
                     onItLoadChange={(value) => handleNumberChange('itLoad', value)}
                     onItLoadBlur={(value) => handleNumberBlur('itLoad', value)}
                     onItLoadUnitChange={(value) => update('itLoadUnit', value)}
+                    onUnusedItLoadChange={(value) => handleNumberChange('unusedItLoadMW', value)}
+                    onUnusedItLoadBlur={(value) => handleNumberBlur('unusedItLoadMW', value)}
                   />
 
                   <NumberField

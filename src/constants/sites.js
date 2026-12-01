@@ -1,4 +1,4 @@
-import { fillGpus, gpus } from './gpus';
+import { GPU_TYPES, fillGpus, gpus } from './gpus';
 
 export const SITE_TYPE_DEFAULTS = {
   Colocation: {
@@ -9,6 +9,7 @@ export const SITE_TYPE_DEFAULTS = {
     revenuePerMW: 1.83,
     dcCostPerMW: 20,
     dcLifetime: 20,
+    unusedItLoadMW: 0,
     operationalPercent: 100,
   },
   'Hyperscaler IaaS': {
@@ -28,6 +29,7 @@ export const SITE_TYPE_DEFAULTS = {
     residualValue: 0,
     autoscaleGPUs: true,
     autoCalculateRevenue: true,
+    unusedItLoadMW: 0,
     operationalPercent: 100,
   },
   'IREN Cloud': {
@@ -47,6 +49,7 @@ export const SITE_TYPE_DEFAULTS = {
     debtYears: 5,
     residualValue: 0,
     autoCalculateRevenue: true,
+    unusedItLoadMW: 0,
     operationalPercent: 100,
   },
 };
@@ -74,18 +77,49 @@ export const NEW_SITE_DATA = {
   },
 };
 
+const gpuCostFromCounts = (counts) =>
+  Object.entries(counts).reduce((sum, [type, count]) => (
+    sum + (count || 0) * (GPU_TYPES[type]?.price || 0) / 1e6
+  ), 0);
+
+const paidOffPercent = (gpuCost, financed) =>
+  gpuCost > 0 ? 100 * (1 - financed / gpuCost) : 0;
+
+// $397.8M of GPU financing is allocated to Liquid Cooled first, then Air Cooled.
+const PG_GPU_FINANCED = 397.8;
+const PG_AIR_GPUS = { b200: 9700, b300: 9400, mi350x: 1100 };
+const PG_LIQUID_GPUS = { gb3002026: 1200 };
+const PG_LIQUID_GPU_COST = gpuCostFromCounts(PG_LIQUID_GPUS);
+const PG_AIR_GPU_COST = gpuCostFromCounts(PG_AIR_GPUS);
+const PG_LIQUID_FINANCED = Math.min(PG_GPU_FINANCED, PG_LIQUID_GPU_COST);
+const PG_AIR_FINANCED = PG_GPU_FINANCED - PG_LIQUID_FINANCED;
+
 export const SITES = [
   {
-    id: 'prince-george',
-    name: 'Prince George',
+    id: 'prince-george-air-cooled',
+    name: 'Prince George - Air Cooled',
     type: 'IREN Cloud',
     pue: 1.1,
-    gpuPaidOffPercent: 25,
+    gpuPaidOffPercent: paidOffPercent(PG_AIR_GPU_COST, PG_AIR_FINANCED),
     interestRate: 7,
     phases: {
       2025: {
-        sizeMW: 50,
-        gpus: gpus({ b300: 9500, b200: 9600, mi350x: 1100, gb300: 1200 }),
+        sizeMW: 47,
+        gpus: gpus(PG_AIR_GPUS),
+      },
+    },
+  },
+  {
+    id: 'prince-george-liquid-cooled',
+    name: 'Prince George - Liquid Cooled',
+    type: 'IREN Cloud',
+    pue: 1.1,
+    gpuPaidOffPercent: paidOffPercent(PG_LIQUID_GPU_COST, PG_LIQUID_FINANCED),
+    interestRate: 7,
+    phases: {
+      2025: {
+        sizeMW: 3,
+        gpus: gpus(PG_LIQUID_GPUS),
       },
     },
   },
@@ -98,9 +132,6 @@ export const SITES = [
     phases: {
       2025: {
         sizeMW: 80,
-        gpus: gpus({ b300: 13818, b200: 13964, mi350x: 1600, gb300: 1745 }),
-      },
-      2026: {
         gpus: gpus({ b3002026: 33333 }),
       },
     },
@@ -115,10 +146,7 @@ export const SITES = [
     phases: {
       2025: {
         sizeMW: 30,
-        gpus: gpus({ b300: 5182, b200: 5236, mi350x: 600, gb300: 655 }),
-      },
-      2027: {
-        gpus: gpus({ gb3002027: 12545 }),
+        gpus: gpus({ gb3002027: 12500 }),
       },
     },
   },
@@ -127,6 +155,7 @@ export const SITES = [
     name: 'Horizon 1-4',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
+    unusedItLoadMW: 300 / 1.5 - 76000 / GPU_TYPES.msftGb3002025.gpusPerMW,
     dcCostPerMW: 15,
     prepaymentPercent: 20,
     interestRate: 6,
@@ -152,8 +181,22 @@ export const SITES = [
     },
   },
   {
-    id: 'childress-block-7-nvidia',
-    name: 'Childress Block 7 Nvidia',
+    id: 'childress-hall-1-3',
+    name: 'Childress Hall 1-3',
+    type: 'IREN Cloud',
+    pue: 1.375,
+    retrofitCapexPerMW: 8,
+    interestRate: 9,
+    phases: {
+      2025: {
+        sizeMW: 60,
+        gpus: gpus({ b3002026: 20000 }),
+      },
+    },
+  },
+  {
+    id: 'childress-hall-4-6-nvidia',
+    name: 'Childress Hall 4-6 Nvidia',
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
@@ -164,36 +207,36 @@ export const SITES = [
         gpus: gpus({ b3002026: 6666 }),
       },
       2027: {
-        sizeMW: 75,
-        gpus: gpus({ b3002026: 25000 }),
+        sizeMW: 60,
+        gpus: gpus({ b3002026: 20000 }),
       },
     },
   },
   {
-    id: 'childress-block-8',
-    name: 'Childress Block 8',
+    id: 'childress-hall-7-9',
+    name: 'Childress Hall 7-9',
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
     interestRate: 9,
     phases: {
       2025: {
-        sizeMW: 75,
-        gpus: gpus({ b3002026: 25000 }),
+        sizeMW: 60,
+        gpus: gpus({ b3002027: 20000 }),
       },
     },
   },
   {
-    id: 'childress-block-9-10',
-    name: 'Childress Block 9-10',
+    id: 'childress-hall-10-15',
+    name: 'Childress Hall 10-15',
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
     interestRate: 9,
     phases: {
       2025: {
-        sizeMW: 150,
-        gpus: gpus({ b3002027: 50000 }),
+        sizeMW: 120,
+        gpus: gpus({ b3002027: 40000 }),
       },
     },
   },

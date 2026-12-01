@@ -565,11 +565,23 @@
 .pue-with-it-load {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.5rem;
+  flex-wrap: nowrap;
+  min-width: 0;
 }
 
-.pue-with-it-load input {
-  width: 100px;
+.pue-with-it-load > input,
+.pue-with-it-load .unused-it-load-input {
+  width: 4.25rem;
+  flex: 0 0 4.25rem;
+  padding: 0.4rem 0.4rem;
+  font-size: 0.9rem;
+}
+
+.unused-it-load-label {
+  color: #495057;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
 .derived-it-load {
