@@ -1,13 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  DEFAULT_SCENARIO_PARAMS,
-  SCENARIO_YEARS,
-  getBtcRevenue,
-  getCurrentSharesFromDilution,
-  getMirantisRevenue,
-} from '../constants/scenarios';
-import { buildScenarioSites } from '../model/siteData';
-import { calculateValuation } from '../model/valuation';
+import { SCENARIO_YEARS } from '../constants/scenarios';
 import { formatScenarioName, formatValue } from '../utils/formatters';
 import Accordion from './shared/Accordion';
 
@@ -55,10 +47,7 @@ const getEvenTicks = ([min, max], count = 5) => (
 );
 
 function ScenarioMetricChart({
-  gpuPrices,
-  gpuHourlyRates,
-  scenarioParameters,
-  corporateTaxRate,
+  yearlyValuations,
   useDirectSharesInput,
   directShares,
 }) {
@@ -68,40 +57,24 @@ function ScenarioMetricChart({
 
   const chartData = useMemo(() => (
     SCENARIO_YEARS.map((scenarioId) => {
-      const params = scenarioParameters[scenarioId] || DEFAULT_SCENARIO_PARAMS[scenarioId];
-      const valuation = calculateValuation({
-        sites: buildScenarioSites(scenarioId),
-        gpuPrices,
-        gpuHourlyRates,
-        btcRevenue: getBtcRevenue(scenarioId),
-        mirantisRevenue: getMirantisRevenue(scenarioId),
-        sgaExpense: params.sgaExpense,
-        corporateTaxRate,
-        taxLossShieldPercent: params.taxLossShieldPercent,
-        peRatio: params.peRatio,
-        shares: useDirectSharesInput
-          ? (directShares || 0)
-          : getCurrentSharesFromDilution(params.dilutionPercentage),
-      });
+      const row = yearlyValuations?.byYear?.[scenarioId];
+      const valuation = row?.valuation || {};
+      const shares = useDirectSharesInput
+        ? (directShares || 0)
+        : (valuation.fullyDilutedShares || 0);
+      const sharePrice = shares > 0 ? (valuation.marketCap || 0) / shares : 0;
 
       return {
         year: Number(scenarioId),
         scenario: scenarioId,
-        sharePrice: valuation.sharePrice,
-        marketCap: valuation.marketCap,
-        annualRevenue: valuation.totalAnnualRevenue,
-        earningsBeforeTaxSga: valuation.totalEarnings,
-        activeMW: valuation.totalActiveMW,
+        sharePrice,
+        marketCap: valuation.marketCap || 0,
+        annualRevenue: valuation.totalAnnualRevenue || 0,
+        earningsBeforeTaxSga: valuation.totalEarnings || 0,
+        activeMW: valuation.totalActiveMW || 0,
       };
     })
-  ), [
-    corporateTaxRate,
-    directShares,
-    gpuHourlyRates,
-    gpuPrices,
-    scenarioParameters,
-    useDirectSharesInput,
-  ]);
+  ), [directShares, useDirectSharesInput, yearlyValuations]);
 
   const width = 760;
   const height = 360;
@@ -170,7 +143,7 @@ function ScenarioMetricChart({
             <g key={point.scenario}>
               <circle cx={scaleX(point[xMetric])} cy={scaleY(point[yMetric])} r="5" className="chart-point" />
               <text x={scaleX(point[xMetric])} y={scaleY(point[yMetric]) - 10} textAnchor="middle" className="chart-point-label">
-                {formatScenarioName(point.scenario)}
+                {METRICS.sharePrice.formatter(point.sharePrice)}
               </text>
             </g>
           ))}

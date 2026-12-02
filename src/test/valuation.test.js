@@ -1,40 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_GPU_HOURLY_RATES, DEFAULT_GPU_PRICES } from '../constants/gpus';
-import {
-  DEFAULT_SCENARIO_PARAMS,
-  DEFAULT_VALUATION_INPUTS,
-  SCENARIO_YEARS,
-  getBtcRevenue,
-  getCurrentSharesFromDilution,
-  getMirantisRevenue,
-} from '../constants/scenarios';
-import { buildScenarioSites } from '../model/siteData';
+import { SCENARIO_YEARS } from '../constants/scenarios';
+import { calculateDefaultYearlyValuations } from '../model/dilution';
 import { calculateValuation } from '../model/valuation';
 
 const GOLDEN = {
-  '2025': { sharePrice: 18.30247337038463, marketCap: 6788.387373075659, annualRevenue: 764.31, earnings: 381.12714547218525, activeMW: 42.72727272727273 },
-  '2026': { sharePrice: -9.70893031121008, marketCap: -4296.18321574287, annualRevenue: 972.906202, earnings: 343.1964194560572, activeMW: 324.9102968682747 },
-  '2027': { sharePrice: 82.56144436820513, marketCap: 42269.80828763366, annualRevenue: 7715.6694697, earnings: 2560.447110130842, activeMW: 829.4557514137292 },
-  '2028': { sharePrice: 193.29688734841852, marketCap: 112599.30281820077, annualRevenue: 21074.138879, earnings: 8789.091596793724, activeMW: 1829.455751413729 },
-  '2029': { sharePrice: 345.7092694868401, marketCap: 219672.3125636754, annualRevenue: 45707.47221232, earnings: 20934.758821308806, activeMW: 2756.1224180803956 },
-  '2030': { sharePrice: 427.07254462178287, marketCap: 286435.4203151067, annualRevenue: 66907.47221228, earnings: 31387.59286024332, activeMW: 3289.455751413729 },
+  '2025': { sharePrice: 19.24826621553558, marketCap: 6788.8634942193985, annualRevenue: 764.31, earnings: 381.1512528718683, activeMW: 42.72727272727273 },
+  '2026': { sharePrice: -7.905416995347533, marketCap: -4225.189678317408, annualRevenue: 972.906202, earnings: 346.79102894595405, activeMW: 324.9102968682747 },
+  '2027': { sharePrice: 79.94832933658262, marketCap: 43329.408521320416, annualRevenue: 7715.6694697, earnings: 2604.6892910780966, activeMW: 829.4557514137292 },
+  '2028': { sharePrice: 206.25618984499127, marketCap: 114390.68120509916, annualRevenue: 21074.138879, earnings: 8913.415171427521, activeMW: 1829.455751413729 },
+  '2029': { sharePrice: 396.3866024851314, marketCap: 222810.82783936348, annualRevenue: 45707.47221232, earnings: 21218.530546054564, activeMW: 2756.1224180803956 },
+  '2030': { sharePrice: 509.87359227375157, marketCap: 290426.4660390484, annualRevenue: 66907.47221228, earnings: 31808.589244625357, activeMW: 3289.455751413729 },
 };
 
 describe('default scenario valuations', () => {
+  const yearly = calculateDefaultYearlyValuations();
+
   it.each(SCENARIO_YEARS)('keeps CY%s share price, market cap, revenue, earnings, and MW', (year) => {
-    const params = DEFAULT_SCENARIO_PARAMS[year];
-    const valuation = calculateValuation({
-      sites: buildScenarioSites(year),
-      gpuPrices: DEFAULT_GPU_PRICES,
-      gpuHourlyRates: DEFAULT_GPU_HOURLY_RATES,
-      btcRevenue: getBtcRevenue(year),
-      mirantisRevenue: getMirantisRevenue(year),
-      ...DEFAULT_VALUATION_INPUTS,
-      sgaExpense: params.sgaExpense,
-      taxLossShieldPercent: params.taxLossShieldPercent,
-      peRatio: params.peRatio,
-      shares: getCurrentSharesFromDilution(params.dilutionPercentage),
-    });
+    const valuation = yearly.byYear[year].valuation;
     const expected = GOLDEN[year];
 
     expect(valuation.sharePrice).toBeCloseTo(expected.sharePrice, 6);

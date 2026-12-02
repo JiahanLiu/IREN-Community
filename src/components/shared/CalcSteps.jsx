@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 
-function CalcSteps({ steps }) {
-  const [isOpen, setIsOpen] = useState(false);
+function CalcSteps({ steps, children, defaultOpen = false, title = 'Calculation Details' }) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
 
   return (
     <div className="calc-steps">
@@ -17,12 +17,12 @@ function CalcSteps({ steps }) {
           fontWeight: 600
         }}
       >
-        <span>Calculation Details</span>
+        <span>{title}</span>
         <span style={{ fontSize: '1.2em' }}>{isOpen ? '−' : '+'}</span>
       </div>
       {isOpen && (
         <div className="calc-steps-content" style={{ marginTop: '0.5rem' }}>
-          {steps.map((step, i) => <div key={i}>{step}</div>)}
+          {children || (steps || []).map((step, i) => <div key={i}>{step}</div>)}
         </div>
       )}
     </div>

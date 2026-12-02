@@ -26,9 +26,11 @@ Do not run `npm run deploy` unless asked. It bumps the patch version, commits an
 - `src/constants/operational.js`: `SITE_OPERATIONAL_PERCENT` — one row per site, % per year (`null` = off, `0` = on but not earning).
 - `src/constants/gpus.js`: `GPU_TYPES` — one entry per GPU (name, price, hourlyRate, gpusPerMW). Derived maps (`DEFAULT_GPU_PRICES`, etc.) come from this object.
 - `src/constants/sites.js`: `SITES` (static fields + `phases`), `SITE_TYPE_DEFAULTS`, `NEW_SITE_DATA`.
-- `src/constants/scenarios.js`: years, per-year P/E + dilution + SG&A, BTC and Mirantis revenue, base shares, tax defaults.
+- `src/constants/scenarios.js`: years, per-year P/E + SG&A, BTC and Mirantis revenue, base shares, tax defaults.
+- `src/constants/dilution.js`: starting cash, uncovered DC/GPU capex %, outstanding shares, Nvidia warrants, prepaid forwards, convertible notes.
 - `src/model/siteData.js`: `buildScenarioSites`, `getEffectiveGpus`, `getEffectiveRevenue`.
-- `src/model/siteProfit.js`: per-type profit and operational %.
+- `src/model/siteProfit.js`: per-type profit and operational %. The uncovered DC/GPU capex % is paid from cash or dilution, so it is removed from Hyperscaler IaaS and IREN Cloud site debt and earns no interest.
+- `src/model/dilution.js`: convertible shares, cash/capex dilution schedule, `calculateYearlyValuations`.
 - `src/model/valuation.js`: `calculateValuation` rolls sites up to share price.
 - `src/App.jsx`: top-level state and handlers. UI pieces live in `src/components/` (`sites/` for site type forms, `shared/` for inputs).
 - `src/utils/formatters.js`: display formatting. `src/utils/configFile.js`: JSON download and upload.
@@ -40,9 +42,11 @@ flowchart LR
   operationalFile[operational.js]
   sitesFile[sites.js]
   scenariosFile[scenarios.js]
+  dilutionFile[dilution.js]
   build[buildScenarioSites]
   appState[App state]
   profit[siteProfit]
+  dilutionModel[dilution schedule]
   valuation[calculateValuation]
   ui[ValuationSummary and Chart]
 
@@ -54,14 +58,17 @@ flowchart LR
   gpusFile --> profit
   profit --> valuation
   scenariosFile --> valuation
-  valuation --> ui
+  valuation --> dilutionModel
+  dilutionFile --> dilutionModel
+  dilutionModel --> ui
 ```
 
 ## Common tasks
 
 - **Add or modify a site:** add a row to `SITES` in `sites.js` (static fields + `phases`) and a matching row in `SITE_OPERATIONAL_PERCENT`. Sites are off in years set to `null`.
 - **Change operational %:** edit `SITE_OPERATIONAL_PERCENT` in `operational.js`.
-- **Change a default assumption:** edit `gpus.js`, `scenarios.js`, or `sites.js`. Update `src/test/valuation.test.js` golden values if the default valuation changes (see the `GOLDEN` note below).
+- **Change a default assumption:** edit `gpus.js`, `scenarios.js`, `sites.js`, or `dilution.js`. Update `src/test/valuation.test.js` golden values if the default valuation changes (see the `GOLDEN` note below).
+- **Change dilution math:** keep functions in `model/dilution.js` pure. Share-count steps are shown in `ShareParams`, so update that text along with the math. Add or adjust cases in `src/test/dilution.test.js`.
 - **Change financial math:** keep functions in `model/` pure. Profit results return `steps` strings shown in the UI (`CalcSteps`), so update the step text along with the math. Add or adjust cases in `src/test/siteProfit.test.js`.
 - **Add a GPU type:** add one entry to `GPU_TYPES` in `gpus.js`. Name keys as type plus pricing year, for example `b3002027`. Order keys by pricing year, newest first.
 
@@ -72,7 +79,7 @@ flowchart LR
 - JSON config download and upload do not need backward compatibility. When a field or GPU type is renamed, rename its config key to match the new name (for example `Vera Rubin - 2027 Pricing` is `veraRubin2027`). Do not keep legacy keys or fallbacks.
 - `vite.config.js` sets `base: '/IREN-Community/'` for GitHub Pages. Do not change it casually.
 - In tests, use `toBeCloseTo` for floating-point results and keep tests deterministic.
-- `GOLDEN` in `src/test/valuation.test.js` pins default share price, market cap, revenue, earnings, and MW per year. `src/test/App.test.jsx` pins the default CY2027 share price shown in the UI (for example `$227.26`).
+- `GOLDEN` in `src/test/valuation.test.js` pins default share price, market cap, revenue, earnings, and MW per year. `src/test/App.test.jsx` pins the default CY2027 share price shown in the UI (for example `$78.03`).
 - When these golden tests fail because defaults in `src/constants/` changed, auto-fix them without asking: recompute the values with the default inputs, then update `GOLDEN` and the `App.test.jsx` share price strings. Only update the fields and years that actually changed. In the final message, list each fixed test by name and the fields that moved (old to new for share price). If a golden value moves when no default or math change explains it, treat it as a bug and report it instead of updating.
 - Store user inputs; compute GPU counts, revenue, and valuation. Turning autoscale or auto-calculate off snapshots the current computed value into state.
 

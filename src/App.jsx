@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import './App.css';
 import GPUPrices from './components/GPUPrices';
 import ColocationSite from './components/sites/ColocationSite';
@@ -14,27 +14,33 @@ import {
   DEFAULT_GPU_PRICES,
   DEFAULT_GPUS_PER_MW_IT,
 } from './constants/gpus';
+import {
+  DEFAULT_DC_CAPEX_UNCOVERED_PERCENT,
+  DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT,
+  DEFAULT_STARTING_CASH,
+} from './constants/dilution';
 import { NEW_SITE_DATA } from './constants/sites';
 import {
   DEFAULT_SCENARIO,
   DEFAULT_SCENARIO_PARAMS,
   DEFAULT_VALUATION_INPUTS,
+  SCENARIO_YEARS,
   getBtcRevenue,
-  getCurrentSharesFromDilution,
   getMirantisRevenue,
 } from './constants/scenarios';
+import { calculateDefaultYearlyValuations, calculateYearlyValuations } from './model/dilution';
 import { buildScenarioSites } from './model/siteData';
 import { calculateValuation } from './model/valuation';
 import { downloadConfig, readUploadedConfig } from './utils/configFile';
 import { formatScenarioName } from './utils/formatters';
 
-const getScenarioCurrentShares = (params = {}) =>
-  params.currentShares ?? getCurrentSharesFromDilution(params.dilutionPercentage);
-const DEFAULT_SCENARIO_SHARES = getScenarioCurrentShares(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO]);
 const cloneSites = (sitesToClone) => sitesToClone.map((site) => ({
   ...site,
   data: JSON.parse(JSON.stringify(site.data)),
 }));
+
+const DEFAULT_YEARLY = calculateDefaultYearlyValuations();
+const DEFAULT_SCENARIO_SHARES = DEFAULT_YEARLY.byYear[DEFAULT_SCENARIO].fullyDilutedShares;
 
 function App() {
   const [gpuPrices, setGpuPrices] = useState(DEFAULT_GPU_PRICES);
@@ -43,8 +49,9 @@ function App() {
 
   const [useDirectSharesInput, setUseDirectSharesInput] = useState(false);
   const [directShares, setDirectShares] = useState(DEFAULT_SCENARIO_SHARES);
-  const [currentShares, setCurrentShares] = useState(DEFAULT_SCENARIO_SHARES);
-  const [dilutionPercentage, setDilutionPercentage] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].dilutionPercentage);
+  const [startingCash, setStartingCash] = useState(DEFAULT_STARTING_CASH);
+  const [dcCapexUncoveredPercent, setDcCapexUncoveredPercent] = useState(DEFAULT_DC_CAPEX_UNCOVERED_PERCENT);
+  const [gpuCapexUncoveredPercent, setGpuCapexUncoveredPercent] = useState(DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT);
   const [peRatio, setPeRatio] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].peRatio);
   const [corporateTaxRate, setCorporateTaxRate] = useState(DEFAULT_VALUATION_INPUTS.corporateTaxRate);
   const [taxLossShieldPercent, setTaxLossShieldPercent] = useState(DEFAULT_SCENARIO_PARAMS[DEFAULT_SCENARIO].taxLossShieldPercent);
@@ -101,15 +108,9 @@ function App() {
     if (data.gpuDensities) setGpuDensities({ ...gpuDensities, ...data.gpuDensities });
     if (data.useDirectSharesInput !== undefined) setUseDirectSharesInput(data.useDirectSharesInput);
     if (data.directShares !== undefined) setDirectShares(data.directShares);
-    if (data.dilutionPercentage !== undefined) {
-      const derivedShares = getCurrentSharesFromDilution(data.dilutionPercentage);
-      setDilutionPercentage(data.dilutionPercentage);
-      setCurrentShares(derivedShares);
-      if (data.directShares === undefined) setDirectShares(derivedShares);
-    } else if (data.currentShares !== undefined) {
-      setCurrentShares(data.currentShares);
-      if (data.directShares === undefined) setDirectShares(data.currentShares);
-    }
+    if (data.startingCash !== undefined) setStartingCash(data.startingCash);
+    if (data.dcCapexUncoveredPercent !== undefined) setDcCapexUncoveredPercent(data.dcCapexUncoveredPercent);
+    if (data.gpuCapexUncoveredPercent !== undefined) setGpuCapexUncoveredPercent(data.gpuCapexUncoveredPercent);
     if (data.peRatio !== undefined) setPeRatio(data.peRatio);
     if (data.corporateTaxRate !== undefined) setCorporateTaxRate(data.corporateTaxRate);
     if (data.taxLossShieldPercent !== undefined) setTaxLossShieldPercent(data.taxLossShieldPercent);
@@ -164,40 +165,74 @@ function App() {
     }));
   };
 
-  const updateDilutionPercentage = (value) => {
-    setDilutionPercentage(value);
-    setCurrentShares(getCurrentSharesFromDilution(value));
-    setScenarioParameters((prev) => ({
-      ...prev,
-      [selectedScenario]: { ...prev[selectedScenario], dilutionPercentage: value },
-    }));
+  const yearlyArgs = {
+    gpuPrices,
+    gpuHourlyRates,
+    corporateTaxRate,
+    startingCash,
+    dcCapexUncoveredPercent,
+    gpuCapexUncoveredPercent,
+    getParams: (year) => scenarioParameters[year] || DEFAULT_SCENARIO_PARAMS[year],
   };
+
+  const defaultYearly = useMemo(() => calculateYearlyValuations({
+    ...yearlyArgs,
+    getSites: (year) => buildScenarioSites(year),
+  }), [
+    gpuPrices,
+    gpuHourlyRates,
+    corporateTaxRate,
+    startingCash,
+    dcCapexUncoveredPercent,
+    gpuCapexUncoveredPercent,
+    scenarioParameters,
+  ]);
+
+  const yearly = useMemo(() => {
+    if (!SCENARIO_YEARS.includes(selectedScenario)) return defaultYearly;
+    return calculateYearlyValuations({
+      ...yearlyArgs,
+      getSites: (year) => (year === selectedScenario ? sites : buildScenarioSites(year)),
+    });
+  }, [
+    defaultYearly,
+    gpuHourlyRates,
+    gpuPrices,
+    corporateTaxRate,
+    selectedScenario,
+    sites,
+    startingCash,
+    dcCapexUncoveredPercent,
+    gpuCapexUncoveredPercent,
+    scenarioParameters,
+  ]);
 
   const loadScenario = (scenarioName) => {
     setSelectedScenario(scenarioName);
-    const params = scenarioParameters[scenarioName] || { peRatio: 30, dilutionPercentage: 30, sgaExpense, taxLossShieldPercent };
-    const scenarioCurrentShares = getScenarioCurrentShares(params);
+    const params = scenarioParameters[scenarioName] || { peRatio: 30, sgaExpense, taxLossShieldPercent };
     setPeRatio(params.peRatio);
-    setDilutionPercentage(params.dilutionPercentage);
     setSgaExpense(params.sgaExpense);
     setTaxLossShieldPercent(params.taxLossShieldPercent);
-    setCurrentShares(scenarioCurrentShares);
-    setDirectShares(scenarioCurrentShares);
     setSites(buildScenarioSites(scenarioName));
+    const row = defaultYearly.byYear[scenarioName];
+    if (row) setDirectShares(row.fullyDilutedShares);
   };
 
   const saveCustomScenario = (name) => {
     if (!name) return;
     const scenarioId = `custom-${Date.now()}`;
+    const shares = useDirectSharesInput
+      ? (directShares || 0)
+      : (yearly.byYear[selectedScenario]?.fullyDilutedShares || 0);
     setScenarioParameters((prev) => ({
       ...prev,
-      [scenarioId]: { peRatio, dilutionPercentage, sgaExpense, taxLossShieldPercent },
+      [scenarioId]: { peRatio, sgaExpense, taxLossShieldPercent, shares },
     }));
     setCustomScenarios([...customScenarios, {
       id: scenarioId,
       name,
       peRatio,
-      dilution: dilutionPercentage,
+      shares,
       sgaExpense,
       taxLossShieldPercent,
       enabledSites: sites.filter((site) => site.enabled).map((site) => site.id),
@@ -220,18 +255,14 @@ function App() {
     setSelectedScenario(scenario.id);
     const params = scenarioParameters[scenario.id] || {
       peRatio: scenario.peRatio,
-      dilutionPercentage: scenario.dilution,
-      currentShares: scenario.currentShares,
+      shares: scenario.shares,
       sgaExpense: scenario.sgaExpense,
       taxLossShieldPercent: scenario.taxLossShieldPercent,
     };
-    const scenarioCurrentShares = getScenarioCurrentShares(params);
     setPeRatio(params.peRatio);
-    setDilutionPercentage(params.dilutionPercentage);
     setSgaExpense(params.sgaExpense);
     setTaxLossShieldPercent(params.taxLossShieldPercent);
-    setCurrentShares(scenarioCurrentShares);
-    setDirectShares(scenarioCurrentShares);
+    setDirectShares(params.shares || 0);
 
     if (scenario.sites && Array.isArray(scenario.sites)) {
       setSites(cloneSites(scenario.sites).map((site) => ({
@@ -261,22 +292,29 @@ function App() {
     }]);
   };
 
+  const selectedRow = yearly.byYear[selectedScenario];
+  const customShares = scenarioParameters[selectedScenario]?.shares;
+  const computedShares = selectedRow?.fullyDilutedShares ?? customShares ?? 0;
   const fullyDilutedShares = useDirectSharesInput
     ? (directShares || 0)
-    : (currentShares || 0);
+    : computedShares;
 
-  const valuation = calculateValuation({
-    sites,
-    gpuPrices,
-    gpuHourlyRates,
-    btcRevenue: getBtcRevenue(selectedScenario),
-    mirantisRevenue: getMirantisRevenue(selectedScenario),
-    sgaExpense,
-    corporateTaxRate,
-    taxLossShieldPercent,
-    peRatio,
-    shares: fullyDilutedShares,
-  });
+  const valuation = selectedRow && !useDirectSharesInput && SCENARIO_YEARS.includes(selectedScenario)
+    ? selectedRow.valuation
+    : calculateValuation({
+      sites,
+      gpuPrices,
+      gpuHourlyRates,
+      btcRevenue: getBtcRevenue(selectedScenario),
+      mirantisRevenue: getMirantisRevenue(selectedScenario),
+      sgaExpense,
+      corporateTaxRate,
+      taxLossShieldPercent,
+      peRatio,
+      shares: fullyDilutedShares,
+      dcCapexUncoveredPercent,
+      gpuCapexUncoveredPercent,
+    });
 
   const selectedScenarioName = customScenarios.find((scenario) => scenario.id === selectedScenario)?.name
     ?? formatScenarioName(selectedScenario);
@@ -311,10 +349,7 @@ function App() {
         />
 
         <ScenarioMetricChart
-          gpuPrices={gpuPrices}
-          gpuHourlyRates={gpuHourlyRates}
-          scenarioParameters={scenarioParameters}
-          corporateTaxRate={corporateTaxRate}
+          yearlyValuations={defaultYearly}
           useDirectSharesInput={useDirectSharesInput}
           directShares={directShares}
         />
@@ -332,7 +367,9 @@ function App() {
                 gpuDensities,
                 useDirectSharesInput,
                 directShares,
-                dilutionPercentage,
+                startingCash,
+                dcCapexUncoveredPercent,
+                gpuCapexUncoveredPercent,
                 peRatio,
                 corporateTaxRate,
                 taxLossShieldPercent,
@@ -369,12 +406,20 @@ function App() {
           onSgaExpenseChange={updateSgaExpense}
           useDirectSharesInput={useDirectSharesInput}
           onUseDirectSharesInputChange={setUseDirectSharesInput}
-          dilutionPercentage={dilutionPercentage}
-          onDilutionPercentageChange={updateDilutionPercentage}
+          startingCash={startingCash}
+          onStartingCashChange={setStartingCash}
+          dcCapexUncoveredPercent={dcCapexUncoveredPercent}
+          onDcCapexUncoveredPercentChange={setDcCapexUncoveredPercent}
+          gpuCapexUncoveredPercent={gpuCapexUncoveredPercent}
+          onGpuCapexUncoveredPercentChange={setGpuCapexUncoveredPercent}
           directShares={directShares}
           onDirectSharesChange={setDirectShares}
-          currentShares={currentShares}
           fullyDilutedShares={fullyDilutedShares}
+          selectedScenario={selectedScenario}
+          dilutionRow={selectedRow}
+          convertibles={yearly.convertibles}
+          principalSettlements={yearly.principalSettlements}
+          pass1ByYear={yearly.pass1ByYear}
         />
 
         <GPUPrices

@@ -894,6 +894,31 @@
   margin-top: 0.5rem;
 }
 
+.calc-steps .dilution-method,
+.calc-steps .dilution-method p,
+.calc-steps .dilution-method .calc-steps-section-header {
+  font-family: inherit;
+  white-space: normal;
+}
+
+.calc-steps .dilution-method p {
+  line-height: 1.45;
+  margin: 0.4rem 0 0.75rem;
+}
+
+.dilution-flow {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0.5rem 0 1rem;
+}
+
+.dilution-flow text {
+  font-family: inherit;
+  font-size: 11px;
+  fill: #495057;
+}
 /* Version footer */
 .version-footer {
   text-align: center;

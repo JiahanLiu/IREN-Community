@@ -7,16 +7,13 @@ export const BASE_2025_SHARES = 352.7;
 // Co-CEO staking grants: 9,099,328 RSUs each to William and Daniel Roberts (July 1, 2026).
 export const CEO_COMPENSATION_SHARES = 18.2;
 
-export const getCurrentSharesFromDilution = (dilutionPercentage) =>
-  BASE_2025_SHARES * (1 + (dilutionPercentage || 0) / 100) + CEO_COMPENSATION_SHARES;
-
 export const DEFAULT_SCENARIO_PARAMS = {
-  '2025': { peRatio: 25, dilutionPercentage:    0, sgaExpense:  138, taxLossShieldPercent: 80 },
-  '2026': { peRatio: 25, dilutionPercentage: 20.3, sgaExpense:  600, taxLossShieldPercent: 80 },
-  '2027': { peRatio: 25, dilutionPercentage:   40, sgaExpense:  800, taxLossShieldPercent: 80 },
-  '2028': { peRatio: 18, dilutionPercentage:   60, sgaExpense: 1000, taxLossShieldPercent:  5 },
-  '2029': { peRatio: 14, dilutionPercentage:   75, sgaExpense: 1100, taxLossShieldPercent:  0 },
-  '2030': { peRatio: 12, dilutionPercentage:   85, sgaExpense: 1200, taxLossShieldPercent:  0 },
+  '2025': { peRatio: 25, sgaExpense:  138, taxLossShieldPercent: 80 },
+  '2026': { peRatio: 25, sgaExpense:  600, taxLossShieldPercent: 80 },
+  '2027': { peRatio: 25, sgaExpense:  800, taxLossShieldPercent: 80 },
+  '2028': { peRatio: 18, sgaExpense: 1000, taxLossShieldPercent:  5 },
+  '2029': { peRatio: 14, sgaExpense: 1100, taxLossShieldPercent:  0 },
+  '2030': { peRatio: 12, sgaExpense: 1200, taxLossShieldPercent:  0 },
 };
 
 export const BTC_REVENUE_BY_SCENARIO = { '2025': 756.81, '2026': 219 }; // $M

@@ -80,6 +80,8 @@ describe('site profit by type', () => {
     expect(result.revenue).toBeCloseTo(200);
     expect(result.netProfit).toBeCloseTo(100);
     expect(result.arr).toBeCloseTo(200);
+    expect(result.dcCost).toBeCloseTo(2000);
+    expect(result.gpuCost).toBe(0);
   });
 
   it('computes IREN Cloud profit from revenue, GPU cost, and zero interest', () => {
@@ -87,6 +89,7 @@ describe('site profit by type', () => {
 
     expect(result.revenue).toBeCloseTo(100);
     expect(result.netProfit).toBeCloseTo(99.8);
+    expect(result.gpuCost).toBeCloseTo(1);
   });
 
   it('reduces IREN Cloud debt and interest by the prepayment', () => {
@@ -192,6 +195,7 @@ describe('site profit by type', () => {
 
     expect(result.revenue).toBeCloseTo(100);
     expect(result.netProfit).toBeCloseTo(80);
+    expect(result.gpuCost).toBeCloseTo(100);
   });
 
   it('finances Hyperscaler data center capex and lowers net profit by DC interest per year', () => {
@@ -207,6 +211,62 @@ describe('site profit by type', () => {
     const totalInterestStep = withDc.steps.find((step) => step.startsWith('Total Interest:'));
     const dcInterest = Number(totalInterestStep.match(/DC \$([0-9.]+)M/)[1]);
     expect(withDc.netProfit).toBeCloseTo(noDc.netProfit - 1 - dcInterest / 5);
+  });
+});
+
+describe('capex not covered by financing or prepayments', () => {
+  const totalInterest = (result) => Number(
+    result.steps.find((step) => step.startsWith('Total Interest:')).match(/^Total Interest: \$([0-9.]+)M/)[1]
+  );
+
+  it('removes the cash-funded share of DC and GPU cost from Hyperscaler debt', () => {
+    const data = { ...hyperscalerSite.data, interestRate: 10, dcCostPerMW: 2 };
+    const borrowed = calculateSiteNetProfit({ ...hyperscalerSite, data }, {}, {});
+    const funded = calculateSiteNetProfit(
+      { ...hyperscalerSite, data },
+      {},
+      {},
+      { dcCapexUncoveredPercent: 20, gpuCapexUncoveredPercent: 50 },
+    );
+
+    expect(funded.steps).toContain('GPU Cash/Dilution Funded: $100.00M × 50% = $50.00M');
+    expect(funded.steps).toContain('GPU Debt: $100.00M - $50.00M - $0.00M = $50.00M');
+    expect(funded.steps).toContain('DC Cash/Dilution Funded: $20.00M × 20% = $4.00M');
+    expect(funded.steps).toContain('DC Debt: $20.00M - $4.00M = $16.00M');
+    expect(funded.steps).toContain('Initial Debt: $50.00M + $16.00M = $66.00M');
+    expect(totalInterest(funded)).toBeCloseTo(totalInterest(borrowed) * 66 / 120, 1);
+    expect(funded.netProfit).toBeGreaterThan(borrowed.netProfit);
+  });
+
+  it('applies the GPU share before the prepayment and floors GPU debt at zero', () => {
+    const data = { ...hyperscalerSite.data, interestRate: 10, prepaymentPercent: 15 };
+    const result = calculateSiteNetProfit(
+      { ...hyperscalerSite, data },
+      {},
+      {},
+      { gpuCapexUncoveredPercent: 40 },
+    );
+
+    expect(result.steps).toContain('GPU Debt: $100.00M - $40.00M - $75.00M = $0.00M');
+  });
+
+  it('removes the cash-funded share of IREN Cloud DC and financed GPU cost from debt', () => {
+    const data = { ...irenCloudSite.data, interestRate: 10, retrofitCapexPerMW: 1, gpuPaidOffPercent: 50 };
+    const result = calculateSiteNetProfit(
+      { ...irenCloudSite, data },
+      { b300: 100000 },
+      {},
+      { dcCapexUncoveredPercent: 20, gpuCapexUncoveredPercent: 10 },
+    );
+
+    expect(result.steps).toContain('GPU Cash/Dilution Funded: $50.00M × 10% = $5.00M');
+    expect(result.steps).toContain('GPU Debt: $50.00M - $5.00M - $0.00M = $45.00M');
+    expect(result.steps).toContain('DC Debt: $10.00M - $2.00M = $8.00M');
+  });
+
+  it('does not change colocation profit', () => {
+    const funded = calculateSiteNetProfit(colocationSite, {}, {}, { dcCapexUncoveredPercent: 100 });
+    expect(funded.netProfit).toBeCloseTo(calculateSiteNetProfit(colocationSite, {}, {}).netProfit);
   });
 });
 
@@ -238,6 +298,8 @@ describe('operational percent', () => {
       totalCashflow20yr: 0,
       itLoad: 0,
       paybackPeriod: 0,
+      dcCost: 0,
+      gpuCost: 0,
     });
   });
 });

@@ -13,10 +13,13 @@ export const calculateValuation = ({
   taxLossShieldPercent = 0,
   peRatio = 0,
   shares = 0,
+  dcCapexUncoveredPercent = 0,
+  gpuCapexUncoveredPercent = 0,
 }) => {
+  const funding = { dcCapexUncoveredPercent, gpuCapexUncoveredPercent };
   const siteResults = sites.map((site) => ({
     site,
-    ...calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates),
+    ...calculateSiteNetProfit(site, gpuPrices, gpuHourlyRates, funding),
   }));
 
   const totalArr = siteResults.reduce((sum, result) => sum + (result.arr || 0), 0);
