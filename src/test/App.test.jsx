@@ -70,7 +70,7 @@ describe('CY2025 shares', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CY2025' }));
 
     const shareParams = modelParams();
-    expect(within(shareParams).getByText('Convertibles (locked at settlement price):')).toBeInTheDocument();
+    expect(within(shareParams).getByText('Convertibles:')).toBeInTheDocument();
     expect(within(shareParams).getByText(/^Fully Diluted Shares = 352\.7M \+ \d+\.\dM Convertibles = \d+\.\dM$/)).toBeInTheDocument();
   });
 });

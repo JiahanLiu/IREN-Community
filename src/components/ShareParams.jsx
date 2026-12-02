@@ -160,7 +160,7 @@ const ConvertibleSteps = ({ row, convertibles, principalSettlements, pass1ByYear
   const settlementYears = [...new Set((convertibles || []).map((entry) => entry.settlementYear))];
   return (
     <>
-      <div className="calc-steps-section-header calc-steps-section-header-margin">Convertibles (locked at settlement price):</div>
+      <div className="calc-steps-section-header calc-steps-section-header-margin">Convertibles:</div>
       <div>Settlement Prices (first pass, market cap = P × S + V(P) + shortfall):</div>
       {settlementYears.map((year) => {
         const pass1 = pass1ByYear?.[year];
