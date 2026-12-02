@@ -1,4 +1,5 @@
 import {
+  ACTUAL_DILUTION_PRICES,
   CONVERTIBLE_NOTES,
   DEFAULT_DC_CAPEX_UNCOVERED_PERCENT,
   DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT,
@@ -81,6 +82,8 @@ export const getWarrantForYear = (year, warrants = NVIDIA_WARRANTS) => {
 export const getNegativeCashPrice = (priorPrice, price) => (
   Math.max(priorPrice, NEGATIVE_CASH_PRICE_FLOOR) + Math.max(price, NEGATIVE_CASH_PRICE_FLOOR)
 ) / 2;
+
+export const getActualDilutionPrice = (year) => ACTUAL_DILUTION_PRICES[String(year)] || 0;
 
 export const getSettlementYear = (note, lastYear = LAST_MODELED_YEAR) => (
   String(note.maturityYear) <= lastYear ? String(note.maturityYear) : lastYear
@@ -273,10 +276,13 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         gpuCapexUncoveredPercent: capexPercents.gpuCapexUncoveredPercent ?? DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT,
         capexGap: 0,
         preDilutionPrice: sharePrice,
+        actualDilutionPrice: 0,
+        capexPrice: 0,
         capexShares: 0,
         cumulativeCapexShares: 0,
         endingCash: 0,
         priorSharePrice: 0,
+        dilutionPrice: 0,
         negativeCashPrice: 0,
         negativeCashSharesIssued: 0,
         negativeCashSharesCounted: 0,
@@ -317,12 +323,14 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
     const capexNeed = capex.need;
     const capexNeedSites = capex.sites;
     const capexGap = Math.max(0, capexNeed - Math.max(availableCash, 0));
+    const actualDilutionPrice = getActualDilutionPrice(year);
 
     let convertibleShares = 0;
     let convertiblePremiumShares = 0;
     let convertiblePrincipalShares = 0;
     let convertibleBreakdown = [];
     let preDilutionPrice = 0;
+    let capexPrice = 0;
     let capexShares = 0;
     let principalShares = 0;
     let sharePrice = 0;
@@ -332,7 +340,8 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       const equityValue = input.marketCap - principalRaise;
       const solvedPre = solveSharePrice(equityValue, otherShares, notes);
       preDilutionPrice = solvedPre.sharePrice;
-      if (preDilutionPrice > 0) capexShares = capexGap / preDilutionPrice;
+      capexPrice = actualDilutionPrice || preDilutionPrice;
+      if (capexPrice > 0) capexShares = capexGap / capexPrice;
       const solvedFinal = solveSharePrice(equityValue, otherShares + capexShares, notes);
       sharePrice = solvedFinal.sharePrice;
       principalShares = sharePrice > 0 ? principalRaise / sharePrice : 0;
@@ -350,13 +359,15 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       principalShares = settlement?.shares || 0;
       const sharesWithConverts = otherShares + convertibleShares;
       preDilutionPrice = sharesWithConverts > 0 ? input.marketCap / sharesWithConverts : 0;
-      if (preDilutionPrice > 0) capexShares = capexGap / preDilutionPrice;
+      capexPrice = actualDilutionPrice || preDilutionPrice;
+      if (capexPrice > 0) capexShares = capexGap / capexPrice;
       fullyDilutedShares = sharesWithConverts + capexShares;
       sharePrice = fullyDilutedShares > 0 ? input.marketCap / fullyDilutedShares : 0;
     }
 
-    const capexProceeds = preDilutionPrice > 0 ? capexGap : 0;
+    const capexProceeds = capexPrice > 0 ? capexGap : 0;
     const endingCash = availableCash + capexProceeds - capexNeed + (input.netProfit || 0);
+    const dilutionPrice = actualDilutionPrice || getNegativeCashPrice(priorSharePrice, sharePrice);
 
     let negativeCashSharesIssued = 0;
     let negativeCashPrice = 0;
@@ -365,7 +376,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
     const isLastYear = index === years.length - 1;
 
     if (endingCash < 0) {
-      negativeCashPrice = getNegativeCashPrice(priorSharePrice, sharePrice);
+      negativeCashPrice = dilutionPrice;
       if (isLastYear) {
         uncountedNegativeCashRaise = -endingCash;
       } else {
@@ -396,10 +407,13 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       gpuCapexUncoveredPercent: capex.gpuCapexUncoveredPercent,
       capexGap,
       preDilutionPrice,
+      actualDilutionPrice,
+      capexPrice,
       capexShares,
       cumulativeCapexShares: priorCapexShares + capexShares,
       endingCash,
       priorSharePrice,
+      dilutionPrice,
       negativeCashPrice,
       negativeCashSharesIssued,
       negativeCashSharesCounted: priorNegShares,

@@ -9,6 +9,12 @@ export const DEFAULT_DC_CAPEX_UNCOVERED_PERCENT = 30;
 export const DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT = 0;
 // $/share. A price below this, including a negative one, counts as this in the negative-cash raise average.
 export const NEGATIVE_CASH_PRICE_FLOOR = 1;
+// $/share. Replaces the modeled dilution price for capex and negative-cash shares in these years.
+// CY2026: average gross ATM price through Oct 30, 2026: $380.022M (Jan–Mar) + $2,112.035M (Apr–Jun)
+// + ~$548M (Jul–Sep) + ~$630M (Oct) for 76,806,302 shares.
+export const ACTUAL_DILUTION_PRICES = {
+  '2026': (380.022 + 2112.035 + 548 + 630) / 76.806302,
+};
 
 export const NVIDIA_WARRANTS = {
   totalShares: 30,

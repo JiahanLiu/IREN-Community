@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  ACTUAL_DILUTION_PRICES,
   DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
   NEGATIVE_CASH_PRICE_FLOOR,
@@ -8,7 +9,6 @@ import {
   START_YEAR_REMAINING_MONTHS,
 } from '../constants/dilution';
 import { SCENARIO_YEARS } from '../constants/scenarios';
-import { getNegativeCashPrice } from '../model/dilution';
 import { MONTHS_PER_YEAR } from '../model/units';
 import { formatScenarioName, formatShares, formatValue } from '../utils/formatters';
 import Accordion from './shared/Accordion';
@@ -16,6 +16,7 @@ import CalcSteps from './shared/CalcSteps';
 import NumberField from './shared/NumberField';
 
 const formatPrice = (value) => `$${(Number(value) || 0).toFixed(2)}`;
+const actualDilutionEntries = Object.entries(ACTUAL_DILUTION_PRICES);
 const warrantYears = NVIDIA_WARRANTS.years;
 const warrantSharesPerYear = NVIDIA_WARRANTS.totalShares / warrantYears.length;
 
@@ -133,6 +134,12 @@ const DilutionMethod = () => (
       profit, the remaining hole is raised at the average of the previous and current year’s prices, with
       any price below {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)} (including a negative one) counted as{' '}
       {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)}. Those shares count from the next year, which starts at $0.
+      {actualDilutionEntries.map(([year, price]) => (
+        <React.Fragment key={year}>
+          {' '}{formatScenarioName(year)} uses IREN’s actual average ATM sale price so far that year,{' '}
+          {formatPrice(price)}, for both capex and negative-cash dilution.
+        </React.Fragment>
+      ))}
     </p>
     <p>
       The same percentages set how each site is financed. That share of
@@ -203,13 +210,16 @@ const DilutionPrice = ({ row }) => {
   const priorYear = String(Number(row.year) - 1);
   const sharesIssued = row.capexShares + row.negativeCashSharesIssued + row.principalShares;
   const sharesDiluted = row.baseShareIncrease + sharesIssued;
+  const priceSource = row.actualDilutionPrice > 0
+    ? 'Actual ATM Average'
+    : `Avg of ${formatScenarioName(priorYear)} and ${formatScenarioName(row.year)}`;
   return (
     <div className="input-row">
       <label>
-        {formatScenarioName(row.year)} Dilution Price (Avg of {formatScenarioName(priorYear)} and {formatScenarioName(row.year)})
+        {formatScenarioName(row.year)} Dilution Price ({priceSource})
       </label>
       <div className="dilution-price">
-        {formatPrice(getNegativeCashPrice(row.priorSharePrice, row.sharePrice))}, {formatShares(sharesDiluted)} shares diluted
+        {formatPrice(row.dilutionPrice)}, {formatShares(sharesDiluted)} shares diluted
         {row.baseShareIncrease !== 0
           ? ` (${formatShares(row.baseShareIncrease)} between ${formatScenarioName(priorYear)} and ${formatScenarioName(row.year)} + ${formatShares(sharesIssued)} new)`
           : ''}
@@ -298,13 +308,16 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
       )}
       <div>Capex Funding Gap = {formatValue(row.capexGap)}</div>
       <div>Pre-dilution Price = {formatPrice(row.preDilutionPrice)}</div>
+      {row.actualDilutionPrice > 0 && (
+        <div>Actual {formatScenarioName(row.year)} ATM Average Price = {formatPrice(row.actualDilutionPrice)} (used for capex and negative-cash dilution)</div>
+      )}
       <div>
-        Capex Dilution Shares = {formatValue(row.capexGap)} / {formatPrice(row.preDilutionPrice)} = {formatShares(row.capexShares)}
+        Capex Dilution Shares = {formatValue(row.capexGap)} / {formatPrice(row.capexPrice)} = {formatShares(row.capexShares)}
       </div>
       <div>
-        Ending Unrestricted Cash = {formatValue(row.availableCash)} + {formatValue(row.preDilutionPrice > 0 ? row.capexGap : 0)} − {formatValue(row.capexNeed)} + {formatValue(row.netProfit)} = {formatValue(row.endingCash)}
+        Ending Unrestricted Cash = {formatValue(row.availableCash)} + {formatValue(row.capexPrice > 0 ? row.capexGap : 0)} − {formatValue(row.capexNeed)} + {formatValue(row.netProfit)} = {formatValue(row.endingCash)}
       </div>
-      {row.negativeCashPrice > 0 && (
+      {row.negativeCashPrice > 0 && row.actualDilutionPrice === 0 && (
         <div>
           Negative-cash Dilution Price = (max({formatPrice(row.priorSharePrice)}, {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)}) + max({formatPrice(row.sharePrice)}, {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)})) / 2 = {formatPrice(row.negativeCashPrice)}
         </div>

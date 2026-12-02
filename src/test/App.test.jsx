@@ -168,13 +168,14 @@ describe('dilution price', () => {
     expect(priceRow2028.querySelector('.dilution-price')).not.toHaveTextContent('between');
 
     fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
-    const priceRow2026 = within(shareParams).getByText('CY2026 Dilution Price (Avg of CY2025 and CY2026)').closest('.input-row');
+    const priceRow2026 = within(shareParams).getByText('CY2026 Dilution Price (Actual ATM Average)').closest('.input-row');
     expect(priceRow2026.querySelector('.dilution-price')).toHaveTextContent(
-      `, ${diluted('2026')} shares diluted (${formatShares(byYear['2026'].baseShareIncrease)} between CY2025 and CY2026 + ${formatShares(issued('2026'))} new)`
+      `$47.78, ${diluted('2026')} shares diluted (${formatShares(byYear['2026'].baseShareIncrease)} between CY2025 and CY2026 + ${formatShares(issued('2026'))} new)`
     );
+    expect(within(shareParams).getByText(/^Actual CY2026 ATM Average Price = \$47\.78/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'CY2025' }));
-    expect(within(shareParams).queryByText(/Dilution Price \(Avg of/)).not.toBeInTheDocument();
+    expect(within(shareParams).queryByText(/Dilution Price \(/)).not.toBeInTheDocument();
   });
 });
 

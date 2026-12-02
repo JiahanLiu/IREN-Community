@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ACTUAL_DILUTION_PRICES,
   CONVERTIBLE_NOTES,
   LAST_MODELED_YEAR,
   NVIDIA_WARRANTS,
@@ -319,29 +320,29 @@ describe('dilution schedule', () => {
   });
 
   it('prices a negative-cash raise at the two-year average with each price floored at $1, and counts it from the next year', () => {
+    const warrantCash = 525;
     const { byYear } = calculateDilutionSchedule({
       years,
       yearInputs: yearInputsFrom({
         '2025': { marketCap: BASE_2025_SHARES * 20 },
-        '2026': { marketCap: -4000, netProfit: -200 },
-        '2027': { marketCap: 10000, netProfit: 0 },
+        '2026': { marketCap: 4000, netProfit: 0 },
+        '2027': { marketCap: -4000, netProfit: -(warrantCash + 200) },
+        '2028': { marketCap: 10000, netProfit: 0 },
       }),
       startingCash: 0,
       notes: [],
     });
 
-    expect(byYear['2025'].sharePrice).toBeGreaterThan(1);
-    expect(byYear['2026'].sharePrice).toBeLessThan(0);
-    const avgPrice = (byYear['2025'].sharePrice + 1) / 2;
-    expect(byYear['2026'].endingCash).toBeCloseTo(-200);
-    expect(byYear['2026'].priorSharePrice).toBeCloseTo(byYear['2025'].sharePrice);
-    expect(byYear['2026'].negativeCashPrice).toBeCloseTo(avgPrice);
-    expect(byYear['2026'].negativeCashSharesIssued).toBeCloseTo(200 / avgPrice);
-    expect(byYear['2026'].fullyDilutedShares).toBeCloseTo(
-      byYear['2026'].netBase + byYear['2026'].convertibleShares
-    );
-    expect(byYear['2027'].negativeCashSharesCounted).toBeCloseTo(byYear['2026'].negativeCashSharesIssued);
-    expect(byYear['2027'].startingCash).toBe(0);
+    expect(byYear['2026'].sharePrice).toBeGreaterThan(1);
+    expect(byYear['2027'].sharePrice).toBeLessThan(0);
+    const avgPrice = (byYear['2026'].sharePrice + 1) / 2;
+    expect(byYear['2027'].endingCash).toBeCloseTo(-200);
+    expect(byYear['2027'].priorSharePrice).toBeCloseTo(byYear['2026'].sharePrice);
+    expect(byYear['2027'].dilutionPrice).toBeCloseTo(avgPrice);
+    expect(byYear['2027'].negativeCashPrice).toBeCloseTo(avgPrice);
+    expect(byYear['2027'].negativeCashSharesIssued).toBeCloseTo(200 / avgPrice);
+    expect(byYear['2028'].negativeCashSharesCounted).toBeCloseTo(byYear['2027'].negativeCashSharesIssued);
+    expect(byYear['2028'].startingCash).toBe(0);
   });
 
   it('uses $1 for both prices in the negative-cash average when they are zero or negative', () => {
@@ -349,18 +350,48 @@ describe('dilution schedule', () => {
       years,
       yearInputs: yearInputsFrom({
         '2025': { marketCap: 0 },
-        '2026': { marketCap: -1000, netProfit: -50 },
-        '2027': { marketCap: 5000, netProfit: 0 },
+        '2026': { marketCap: 0, netProfit: 0 },
+        '2027': { marketCap: -1000, netProfit: -575 },
+        '2028': { marketCap: 5000, netProfit: 0 },
       }),
       startingCash: 0,
       notes: [],
     });
 
-    expect(byYear['2026'].endingCash).toBeCloseTo(-50);
-    expect(byYear['2026'].negativeCashPrice).toBe(1);
-    expect(byYear['2026'].negativeCashSharesIssued).toBeCloseTo(50);
-    expect(byYear['2027'].startingCash).toBe(0);
-    expect(byYear['2027'].negativeCashSharesCounted).toBeCloseTo(50);
+    expect(byYear['2027'].endingCash).toBeCloseTo(-50);
+    expect(byYear['2027'].negativeCashPrice).toBe(1);
+    expect(byYear['2027'].negativeCashSharesIssued).toBeCloseTo(50);
+    expect(byYear['2028'].startingCash).toBe(0);
+    expect(byYear['2028'].negativeCashSharesCounted).toBeCloseTo(50);
+  });
+
+  it('uses the actual CY2026 ATM average price for CY2026 capex and negative-cash dilution', () => {
+    const actualPrice = ACTUAL_DILUTION_PRICES['2026'];
+    expect(actualPrice).toBeCloseTo(47.78, 2);
+
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': { marketCap: -4000, netProfit: -200, siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0 }] },
+        '2027': { marketCap: 10000, netProfit: 0, siteDcCosts: [{ id: 'a', name: 'A', dcCost: 12000 }] },
+      }),
+      startingCash: 100,
+      notes: [],
+      dcCapexUncoveredPercent: 30,
+    });
+
+    const row = byYear['2026'];
+    expect(row.preDilutionPrice).toBeLessThan(0);
+    expect(row.capexNeed).toBeCloseTo(12000 * 0.3 / 12);
+    expect(row.capexGap).toBeCloseTo(200);
+    expect(row.actualDilutionPrice).toBeCloseTo(actualPrice);
+    expect(row.capexPrice).toBeCloseTo(actualPrice);
+    expect(row.capexShares).toBeCloseTo(200 / actualPrice);
+    expect(row.endingCash).toBeCloseTo(100 + 200 - 300 - 200);
+    expect(row.dilutionPrice).toBeCloseTo(actualPrice);
+    expect(row.negativeCashPrice).toBeCloseTo(actualPrice);
+    expect(row.negativeCashSharesIssued).toBeCloseTo(200 / actualPrice);
   });
 
   it('records the base share increase from CY2025 to CY2026 and none after', () => {
