@@ -113,9 +113,15 @@ const DilutionMethod = () => (
       How dilution for additional unfunded capex is calculated:
     </div>
     <p>
-      The CY2026 count starts at {SHARES_OUTSTANDING.toFixed(2)}M shares, plus CEO compensation, minus the
-      Citi prepaid forwards. It already includes every convertible note’s dilution, back-calculated from the
-      share price when each note comes due.
+      The CY2026 count starts at {SHARES_OUTSTANDING.toFixed(2)}M shares, minus the Citi prepaid forwards.
+      It already includes every convertible note’s dilution, back-calculated from the share price when each
+      note comes due.
+    </p>
+    <p>
+      From the{' '}
+      <a href="https://t.co/J6BQbrIxK5" target="_blank" rel="noopener noreferrer">10-Q</a>, it’s stated
+      that SBC is counted in SG&amp;A, and the CEO compensation, although not vested, has already started
+      being amortized and counted in Q1FY27 SG&amp;A.
     </p>
     <p>
       Each year requires funds {DC_CAPEX_ONLINE_YEAR_PERCENT}% of that year’s data-center capex and{' '}
@@ -445,7 +451,6 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
       <div className="calc-steps-section-header calc-steps-section-header-margin">Fully Diluted Shares:</div>
       <div>
         Fully Diluted Shares = {formatShares(row.baseShares)}
-        {row.ceoShares > 0 ? ` + ${formatShares(row.ceoShares)} CEO` : ''}
         {row.forwardShares > 0 ? ` − ${formatShares(row.forwardShares)} Forwards` : ''}
         {` + ${formatShares(row.cumulativeWarrantShares)} Warrants`}
         {` + ${formatShares(row.cumulativeCapexShares)} Capex`}

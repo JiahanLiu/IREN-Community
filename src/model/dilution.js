@@ -20,7 +20,6 @@ import {
 } from '../constants/dilution';
 import {
   BASE_2025_SHARES,
-  CEO_COMPENSATION_SHARES,
   DEFAULT_SCENARIO_PARAMS,
   DEFAULT_VALUATION_INPUTS,
   SCENARIO_YEARS,
@@ -143,13 +142,11 @@ export const getBaseShares = (year) => {
   if (String(year) < DILUTION_START_YEAR) {
     return {
       baseShares: BASE_2025_SHARES,
-      ceoShares: 0,
       forwardShares: 0,
     };
   }
   return {
     baseShares: SHARES_OUTSTANDING,
-    ceoShares: CEO_COMPENSATION_SHARES,
     forwardShares: PREPAID_FORWARD_SHARES,
   };
 };
@@ -465,8 +462,8 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
 
   years.forEach((year, index) => {
     const input = yearInputs[year] || { marketCap: 0, netProfit: 0, valuation: {} };
-    const { baseShares, ceoShares, forwardShares } = getBaseShares(year);
-    const netBase = baseShares + ceoShares - forwardShares;
+    const { baseShares, forwardShares } = getBaseShares(year);
+    const netBase = baseShares - forwardShares;
     const baseShareIncrease = priorNetBase === null ? 0 : netBase - priorNetBase;
     priorNetBase = netBase;
 
@@ -521,7 +518,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         convertiblePrincipalShares,
         convertibleBreakdown,
         baseShares,
-        ceoShares,
         forwardShares,
         netBase,
         baseShareIncrease,
@@ -741,7 +737,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       convertiblePrincipalShares,
       convertibleBreakdown,
       baseShares,
-      ceoShares,
       forwardShares,
       netBase,
       baseShareIncrease,

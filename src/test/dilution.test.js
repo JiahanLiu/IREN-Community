@@ -1056,6 +1056,5 @@ describe('dilution schedule', () => {
     expect(row2025.fullyDilutedShares).toBeCloseTo(BASE_2025_SHARES + fixedTotal);
     expect(row2025.sharePrice).toBeCloseTo(row2025.marketCap / row2025.fullyDilutedShares);
     expect(row2025.cumulativeWarrantShares).toBe(0);
-    expect(row2025.ceoShares).toBe(0);
   });
 });
