@@ -4,8 +4,18 @@ import SiteAccordionHeader from '../shared/SiteAccordionHeader';
 import LoadInputSection from '../shared/LoadInputSection';
 import CalcSteps from '../shared/CalcSteps';
 import NumberField from '../shared/NumberField';
+import { formatPercent } from '../../utils/formatters';
 
-function ColocationSite({ site, result, updateSite, updateSiteName, toggleSite, toggleAccordion, deleteSite }) {
+function ColocationSite({
+  site,
+  result,
+  modelDcCapexUncoveredPercent,
+  updateSite,
+  updateSiteName,
+  toggleSite,
+  toggleAccordion,
+  deleteSite,
+}) {
   const update = (field, value) => {
     updateSite(site.id, { [field]: value });
   };
@@ -78,6 +88,28 @@ function ColocationSite({ site, result, updateSite, updateSiteName, toggleSite, 
                     value={site.data.dcLifetime}
                     onChange={(value) => update('dcLifetime', value)}
                     fallback={1}
+                  />
+                  <NumberField
+                    label="Prepayment % of Revenue"
+                    value={site.data.prepaymentRevenuePercent ?? 0}
+                    onChange={(value) => update('prepaymentRevenuePercent', value)}
+                  />
+                  <NumberField
+                    label="DC Capex Already Paid %"
+                    value={site.data.dcCapexPaidPercent ?? 0}
+                    onChange={(value) => update('dcCapexPaidPercent', value)}
+                    min="0"
+                    max="100"
+                    step="0.1"
+                  />
+                  <NumberField
+                    label="DC Capex Not Covered % - Site Override"
+                    value={site.data.dcCapexUncoveredPercent ?? ''}
+                    onChange={(value) => update('dcCapexUncoveredPercent', value === '' ? null : value)}
+                    fallback={null}
+                    placeholder={`Blank uses Global Model Parameters (${formatPercent(modelDcCapexUncoveredPercent)})`}
+                    min="0"
+                    max="100"
                   />
                   <NumberField
                     label="Percentage of Year Operational (%)"

@@ -33,6 +33,13 @@ export const formatValue = (value, prefix = '$', suffix = '') => {
 };
 
 /**
+ * Format a percentage with up to two decimals
+ * @param {number} value - Percentage stored as a whole number, for example 3.6207 (not 0.036207)
+ * @returns {string} Formatted string like "3.62%"
+ */
+export const formatPercent = (value) => `${Number((Number(value) || 0).toFixed(2))}%`;
+
+/**
  * Format share counts in M or B notation
  * @param {number} value - Value in millions
  * @returns {string} Formatted shares string

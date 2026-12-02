@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from '../App';
 import { calculateDefaultYearlyValuations } from '../model/dilution';
-import { formatShares } from '../utils/formatters';
+import { formatShares, formatValue } from '../utils/formatters';
 
 const modelParams = () => screen.getByRole('heading', { name: 'Model Parameters' }).closest('.accordion');
 
@@ -13,7 +13,7 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$84.18');
+    expect(sharePrice).toHaveTextContent('$88.41');
 
     const shareParams = modelParams();
     expect(within(shareParams).getByText(/Fully Diluted Shares = 424\.4M \+ 18\.2M CEO − 14\.5M Forwards/)).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('negative EPS note', () => {
     expect(shareItem).toHaveTextContent('(negative reflects negative EPS)');
     expect(marketCapItem).toHaveTextContent('(negative reflects negative EPS)');
     const marketCapValue = marketCapItem.querySelector('.result-value');
-    expect(marketCapValue).toHaveTextContent('$-4.19B');
+    expect(marketCapValue).toHaveTextContent('$-4.08B');
     expect(marketCapValue).not.toHaveTextContent('M');
   });
 });
@@ -121,7 +121,7 @@ describe('live edits', () => {
     const calcSteps = document.querySelector('.calc-steps');
     expect(calcSteps).not.toHaveTextContent('Prince George - Air Cooled: $500M');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$84.18');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$88.41');
   });
 });
 
@@ -133,13 +133,48 @@ describe('uncovered capex percents', () => {
 
     const shareParams = openShareCalc();
     expect(shareParams).toHaveTextContent('GPU Capex Need');
-    expect(shareParams.textContent).toMatch(/GPU Capex Need = .* × 0% = \$0M/);
+    expect(shareParams.textContent).toMatch(/GPU Capex Need = .* × 0%.* = \$0M/);
 
     fireEvent.change(screen.getByLabelText('GPU Capex %'), { target: { value: '10' } });
     fireEvent.blur(screen.getByLabelText('GPU Capex %'));
 
     expect(shareParams.textContent).toMatch(/GPU Capex Need = .* × 10%/);
     expect(shareParams.textContent).not.toMatch(/GPU Capex Need = .* × 10% = \$0M/);
+  });
+
+  it('lists per-site GPU Capex % overrides and drops a site when its override is cleared', () => {
+    render(<App />);
+    const gpuOverridesRow = within(modelParams()).getByText('GPU Capex Not Covered % - Site Overrides').closest('.input-row');
+    expect(gpuOverridesRow).toHaveTextContent('Prince George - Air Cooled: 71.74%, Horizon 1-4: 3.62%');
+    expect(gpuOverridesRow).not.toHaveTextContent('Prince George - Liquid Cooled');
+    expect(gpuOverridesRow).not.toHaveTextContent('Set in a Hyperscaler');
+
+    const [pgAirOverride] = screen.getAllByLabelText('GPU Capex Not Covered % - Site Override');
+    expect(pgAirOverride.value).toMatch(/^71\.74/);
+    fireEvent.change(pgAirOverride, { target: { value: '' } });
+    fireEvent.blur(pgAirOverride);
+
+    expect(pgAirOverride).toHaveValue(null);
+    expect(pgAirOverride).toHaveAttribute('placeholder', 'Blank uses Global Model Parameters (0%)');
+    expect(gpuOverridesRow).toHaveTextContent('Horizon 1-4: 3.62%');
+    expect(gpuOverridesRow).not.toHaveTextContent('Prince George - Air Cooled');
+  });
+
+  it('lists a DC Capex % override when one is set on a site', () => {
+    render(<App />);
+    const dcOverridesRow = within(modelParams()).getByText('DC Capex Not Covered % - Site Overrides').closest('.input-row');
+    expect(dcOverridesRow).toHaveTextContent('None');
+
+    const [pgAirDcOverride] = screen.getAllByLabelText('DC Capex Not Covered % - Site Override');
+    expect(pgAirDcOverride).toHaveAttribute('placeholder', 'Blank uses Global Model Parameters (30%)');
+    fireEvent.change(pgAirDcOverride, { target: { value: '100' } });
+    fireEvent.blur(pgAirDcOverride);
+
+    expect(dcOverridesRow).toHaveTextContent('Prince George - Air Cooled: 100%');
+    const pgAir = screen.getByDisplayValue('Prince George - Air Cooled').closest('.site-wrapper');
+    fireEvent.click(within(pgAir).getByText('Calculation Details'));
+    expect(pgAir).toHaveTextContent('DC Cash/Dilution Funded (Site Override)');
+    expect(pgAir).toHaveTextContent('× 100%');
   });
 });
 
@@ -177,17 +212,83 @@ describe('dilution price', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CY2025' }));
     expect(within(shareParams).queryByText(/Dilution Price \(/)).not.toBeInTheDocument();
   });
+
+  it('shows the capex funding breakdown under the Dilution Price row', () => {
+    const { byYear } = calculateDefaultYearlyValuations();
+    const row = byYear['2027'];
+
+    render(<App />);
+    const shareParams = modelParams();
+    const valueOf = (label) => within(shareParams).getByText(label).closest('.input-row').querySelector('.dilution-price');
+
+    expect(valueOf('Capex Funded by Prepayment')).toHaveTextContent(formatValue(row.capexFundedByPrepayment));
+    expect(valueOf('Capex Funded by GPU Financing')).toHaveTextContent(formatValue(row.capexFundedByGpuFinancing));
+    expect(valueOf('Capex Funded by DC ABF')).toHaveTextContent(formatValue(row.capexFundedByDcAbf));
+    expect(valueOf('Capex Funded by Unrestricted Cash')).toHaveTextContent(formatValue(row.capexFundedByCash));
+    expect(valueOf('Capex Funded by Dilution')).toHaveTextContent(formatValue(row.capexFundedByDilution));
+    expect(within(shareParams).queryByText('Capex Already Paid (Restricted Cash)')).not.toBeInTheDocument();
+    expect(valueOf('Unencumbered DC Assets')).toHaveTextContent(formatValue(row.capexUnencumberedDc));
+    expect(valueOf('Total New Capex')).toHaveTextContent(
+      `${formatValue(row.capexTotalNew)} (CY2027 DC ${formatValue(row.capexThisYearDc)} + CY2028 DC ${formatValue(row.capexNextYearDc)} + CY2027 GPU ${formatValue(row.capexNewGpuCapex)})`
+    );
+    expect(row.capexAbfShortfall).toBeGreaterThan(0);
+    expect(within(shareParams).getByText(/DC ABF capped:/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
+    const valueOf2026 = (label) => within(shareParams).getByText(label).closest('.input-row').querySelector('.dilution-price');
+    const row2026 = byYear['2026'];
+    expect(row2026.capexThisYearDc).toBeGreaterThan(0);
+    expect(row2026.capexFundedByAlreadyPaid).toBeGreaterThan(0);
+    expect(valueOf2026('Total New Capex')).toHaveTextContent(
+      `${formatValue(row2026.capexTotalNew)} (CY2026 DC ${formatValue(row2026.capexThisYearDc)} + CY2027 DC ${formatValue(row2026.capexNextYearDc)} + CY2026 GPU ${formatValue(row2026.capexNewGpuCapex)})`
+    );
+    expect(valueOf2026('Total New Capex')).not.toHaveTextContent('Full year');
+    expect(row2026.capexFundedByDcAbf).toBe(0);
+    expect(formatValue(row2026.capexFundedByDilution)).toBe('$10.00B');
+    expect(valueOf2026('Capex Funded by Dilution')).toHaveTextContent('$10.00B ($3.70B ATM + $6.30B convertibles)');
+    expect(valueOf2026('Capex Funded by GPU Financing')).toHaveTextContent('$6.46B');
+    expect(valueOf2026('Unencumbered DC Assets')).toHaveTextContent(
+      `${formatValue(row2026.capexUnencumberedDc)} start, ${formatValue(row2026.capexAbfAvailable)} completed by Sept`
+    );
+    expect(valueOf2026('Unencumbered DC Assets')).not.toHaveTextContent('available at 70%');
+    expect(row2026.capexGap).toBe(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'CY2030' }));
+    const valueOf2030 = (label) => within(shareParams).getByText(label).closest('.input-row').querySelector('.dilution-price');
+    const row2030 = byYear['2030'];
+    expect(valueOf2030('Total New Capex')).toHaveTextContent(
+      `${formatValue(row2030.capexTotalNew)} (CY2030 DC ${formatValue(row2030.capexThisYearDc)} + no CY2031 DC + CY2030 GPU ${formatValue(row2030.capexNewGpuCapex)})`
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'CY2025' }));
+    expect(within(shareParams).queryByText('Capex Funded by Prepayment')).not.toBeInTheDocument();
+    expect(within(shareParams).queryByText('Total New Capex')).not.toBeInTheDocument();
+  });
 });
 
 describe('CY2026 capex need', () => {
-  it('funds 1/12 of the uncovered CY2027 capex because one month is left', () => {
+  it('funds December fractions, lists already-paid DC, and shows the full-year breakdown', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'CY2026' }));
     const shareParams = openShareCalc();
 
     expect(shareParams).toHaveTextContent('CY2026 Months Remaining: 1 of 12');
-    expect(shareParams.textContent).toMatch(/DC Capex Need = \$7\.62B × 30% × 1\/12 = \$190M/);
-    expect(shareParams.textContent).not.toMatch(/already paid/);
+    expect(shareParams).toHaveTextContent('already paid');
+    expect(shareParams).toHaveTextContent('Unencumbered DC');
+    expect(shareParams).toHaveTextContent('funding gap uses December');
+    expect(shareParams).toHaveTextContent('no ABF before CY2027');
+  });
+});
+
+describe('CY2030 capex need', () => {
+  it('funds this year’s GPU capex and has no next-year DC', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'CY2030' }));
+    const shareParams = openShareCalc();
+
+    expect(shareParams).toHaveTextContent('Next Year DC = $0M (no CY2031 sites)');
+    expect(shareParams).toHaveTextContent('This Year New GPU Capex (CY2030)');
+    expect(shareParams.textContent).toMatch(/GPU Capex Need = /);
   });
 });
 

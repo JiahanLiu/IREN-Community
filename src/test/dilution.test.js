@@ -9,7 +9,10 @@ import { BASE_2025_SHARES, SCENARIO_YEARS } from '../constants/scenarios';
 import {
   calculateDilutionSchedule,
   getCapexNeed,
+  getActualDilutionRaise,
   getConvertibleShares,
+  getDcCapexShares,
+  getEligibleDcAssets,
   getNotePremium,
   getPrincipalRepaid,
   getSettlementConvertibles,
@@ -126,6 +129,45 @@ describe('warrants and principal', () => {
   });
 });
 
+describe('DC capex shares', () => {
+  it('covers the year-before 30% first, then the online-year 70%', () => {
+    expect(getDcCapexShares(0)).toEqual({ yearBeforePercent: 30, onlinePercent: 70 });
+    expect(getDcCapexShares(12.5)).toEqual({ yearBeforePercent: 17.5, onlinePercent: 70 });
+    expect(getDcCapexShares(25)).toEqual({ yearBeforePercent: 5, onlinePercent: 70 });
+    expect(getDcCapexShares(100)).toEqual({ yearBeforePercent: 0, onlinePercent: 0 });
+    expect(getDcCapexShares(80)).toEqual({ yearBeforePercent: 0, onlinePercent: 20 });
+  });
+});
+
+describe('eligible DC assets', () => {
+  it('counts a 50%+ site in the same year and a site under 50% the next year', () => {
+    const sameYear = getEligibleDcAssets(
+      [
+        { id: 'a', name: 'A', dcCost: 100, operationalPercent: 50 },
+        { id: 'b', name: 'B', dcCost: 200, operationalPercent: 49 },
+      ],
+      [
+        { id: 'a', name: 'A', dcCost: 40, operationalPercent: 10 },
+        { id: 'b', name: 'B', dcCost: 80, operationalPercent: 10 },
+      ],
+    );
+    expect(sameYear.eligible).toBeCloseTo(180);
+    expect(sameYear.sites.map((site) => site.id)).toEqual(['a', 'b']);
+    expect(sameYear.sites.find((site) => site.id === 'a').reason).toBe('sameYear');
+    expect(sameYear.sites.find((site) => site.id === 'b').reason).toBe('priorYear');
+    expect(sameYear.sites.find((site) => site.id === 'a').dcCost).toBe(100);
+    expect(sameYear.sites.find((site) => site.id === 'b').dcCost).toBe(80);
+  });
+
+  it('counts already-paid DC as unencumbered once eligible', () => {
+    const { eligible } = getEligibleDcAssets(
+      [{ id: 'a', name: 'A', dcCost: 100, operationalPercent: 80, dcCapexPaidPercent: 100 }],
+      [],
+    );
+    expect(eligible).toBeCloseTo(100);
+  });
+});
+
 describe('capex need', () => {
   const inputs = yearInputsFrom({
     '2026': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0 }] },
@@ -138,47 +180,453 @@ describe('capex need', () => {
     },
   });
 
-  it('is 30% of next year’s new per-site data center capex by default', () => {
+  it('pays 70% of this year’s new DC and 30% of next year’s', () => {
     const result = getCapexNeed('2027', years, inputs);
-    expect(result.newDcCapex).toBeCloseTo(500);
-    expect(result.newGpuCapex).toBe(0);
-    expect(result.need).toBeCloseTo(150);
-    expect(result.sites).toEqual([{ id: 'b', name: 'B', newDcCapex: 500, newGpuCapex: 0 }]);
+    expect(result.thisYearDcDisplay).toBeCloseTo(70);
+    expect(result.nextYearDcDisplay).toBeCloseTo(150);
+    expect(result.newDcCapexDisplay).toBeCloseTo(220);
+    expect(result.newGpuCapexDisplay).toBe(0);
+    expect(result.uncoveredDc).toBeCloseTo(66);
+    expect(result.desiredAbf).toBeCloseTo(154);
+    expect(result.dcSites.map((site) => site.id)).toEqual(['a', 'b']);
+    expect(result.gpuSites).toEqual([]);
   });
 
-  it('adds uncovered GPU capex to the need', () => {
+  it('adds this year’s uncovered GPU capex to the need', () => {
     const gpuInputs = yearInputsFrom({
       '2027': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, gpuCost: 0 }] },
-      '2028': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, gpuCost: 1000 }] },
+      '2028': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, gpuCost: 1000 }] },
+      '2029': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, gpuCost: 1000 }] },
     });
-    const result = getCapexNeed('2027', years, gpuInputs, {
+    const result = getCapexNeed('2028', years, gpuInputs, {
       dcCapexUncoveredPercent: 20,
       gpuCapexUncoveredPercent: 10,
     });
-    expect(result.newDcCapex).toBeCloseTo(100);
-    expect(result.newGpuCapex).toBeCloseTo(1000);
-    expect(result.dcNeed).toBeCloseTo(20);
+    expect(result.nextYearDcDisplay).toBeCloseTo(30);
+    expect(result.newGpuCapexDisplay).toBeCloseTo(1000);
+    expect(result.dcNeed).toBeCloseTo(6);
     expect(result.gpuNeed).toBeCloseTo(100);
-    expect(result.need).toBeCloseTo(120);
+    expect(result.need).toBeCloseTo(106);
   });
 
-  it('funds 1/12 of the uncovered need in CY2026 because only one month is left', () => {
-    const result = getCapexNeed('2026', years, inputs, {
+  it('uses a site GPU Capex % override instead of the model GPU Capex % for that site', () => {
+    const gpuInputs = yearInputsFrom({
+      '2027': {
+        siteDcCosts: [
+          { id: 'a', name: 'A', dcCost: 0, gpuCost: 0 },
+          { id: 'b', name: 'B', dcCost: 0, gpuCost: 0, gpuCapexUncoveredPercent: 50 },
+          { id: 'c', name: 'C', dcCost: 0, gpuCost: 0, gpuCapexUncoveredPercent: 0 },
+        ],
+      },
+      '2028': {
+        siteDcCosts: [
+          { id: 'a', name: 'A', dcCost: 0, gpuCost: 1000, gpuCapexUncoveredPercent: null },
+          { id: 'b', name: 'B', dcCost: 0, gpuCost: 200, gpuCapexUncoveredPercent: 50 },
+          { id: 'c', name: 'C', dcCost: 0, gpuCost: 400, gpuCapexUncoveredPercent: 0 },
+        ],
+      },
+    });
+    const result = getCapexNeed('2028', years, gpuInputs, {
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+    expect(result.newGpuCapex).toBeCloseTo(1600);
+    expect(result.gpuNeed).toBeCloseTo(1000 * 0.1 + 200 * 0.5 + 400 * 0);
+    expect(result.gpuSites.map((site) => site.gpuCapexOverridePercent)).toEqual([null, 50, 0]);
+  });
+
+  it('uses a site DC Capex % override instead of the model DC Capex % for that site', () => {
+    const dcInputs = yearInputsFrom({
+      '2027': {
+        siteDcCosts: [
+          { id: 'a', name: 'A', dcCost: 0 },
+          { id: 'b', name: 'B', dcCost: 0, dcCapexUncoveredPercent: 50 },
+        ],
+      },
+      '2028': {
+        siteDcCosts: [
+          { id: 'a', name: 'A', dcCost: 100, dcCapexUncoveredPercent: null },
+          { id: 'b', name: 'B', dcCost: 200, dcCapexUncoveredPercent: 50 },
+        ],
+      },
+    });
+    const result = getCapexNeed('2027', years, dcInputs, {
       dcCapexUncoveredPercent: 20,
       gpuCapexUncoveredPercent: 0,
     });
-    expect(result.remainingMonths).toBe(1);
-    expect(result.newDcCapex).toBeCloseTo(100);
-    expect(result.dcNeed).toBeCloseTo(100 * 0.2 / 12);
-    expect(result.need).toBeCloseTo(100 * 0.2 / 12);
+    expect(result.nextYearDcDisplay).toBeCloseTo(90);
+    expect(result.dcNeed).toBeCloseTo(30 * 0.2 + 60 * 0.5);
+    expect(result.dcSites.map((site) => site.dcCapexOverridePercent)).toEqual([null, 50]);
   });
 
-  it('is $0 in the last modeled year', () => {
-    expect(getCapexNeed(LAST_MODELED_YEAR, years, inputs).need).toBe(0);
+  it('funds the full year-before share of next year’s DC and 1/12 of this year’s GPU in CY2026', () => {
+    const gpuInputs = yearInputsFrom({
+      '2025': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, gpuCost: 0 }] },
+      '2026': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, gpuCost: 1200 }] },
+      '2027': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, gpuCost: 1200 }] },
+    });
+    const result = getCapexNeed('2026', years, gpuInputs, {
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+    expect(result.remainingMonths).toBe(1);
+    expect(result.nextYearDcDisplay).toBeCloseTo(30);
+    expect(result.nextYearDc).toBeCloseTo(30);
+    expect(result.thisYearDc).toBe(0);
+    expect(result.dcNeed).toBeCloseTo(30 * 0.2);
+    expect(result.newGpuCapexDisplay).toBeCloseTo(1200);
+    expect(result.gpuNeed).toBeCloseTo(1200 * 0.1 / 12);
+    expect(result.need).toBeCloseTo(30 * 0.2 + 1200 * 0.1 / 12);
+  });
+
+  it('takes already-paid DC from the year-before share first', () => {
+    const paidInputs = yearInputsFrom({
+      '2026': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, dcCapexPaidPercent: 25 }] },
+      '2027': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, dcCapexPaidPercent: 25 }] },
+      '2028': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, dcCapexPaidPercent: 25 }] },
+    });
+    const before = getCapexNeed('2026', years, paidInputs);
+    expect(before.nextYearDcDisplay).toBeCloseTo(5);
+    expect(before.nextYearDcGrossDisplay).toBeCloseTo(30);
+    expect(before.alreadyPaidDisplay).toBeCloseTo(25);
+    const online = getCapexNeed('2027', years, paidInputs);
+    expect(online.thisYearDcDisplay).toBeCloseTo(70);
+    expect(online.thisYearDcGrossDisplay).toBeCloseTo(70);
+    expect(online.nextYearDcDisplay).toBe(0);
+
+    const fullyPaid = yearInputsFrom({
+      '2026': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, dcCapexPaidPercent: 100 }] },
+      '2027': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, dcCapexPaidPercent: 100 }] },
+    });
+    const paid2026 = getCapexNeed('2026', years, fullyPaid);
+    expect(paid2026.nextYearDcDisplay).toBe(0);
+    expect(paid2026.nextYearDcGrossDisplay).toBeCloseTo(30);
+    expect(paid2026.alreadyPaidDisplay).toBeCloseTo(30);
+    const paid2027 = getCapexNeed('2027', years, fullyPaid);
+    expect(paid2027.thisYearDcDisplay).toBe(0);
+    expect(paid2027.thisYearDcGrossDisplay).toBeCloseTo(70);
+    expect(paid2027.alreadyPaidDisplay).toBeCloseTo(70);
+  });
+
+  it('returns funding categories and total new capex from prepayment, GPU debt, and DC covered share', () => {
+    const fundingInputs = yearInputsFrom({
+      '2027': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 0,
+          gpuCost: 0,
+          gpuPrepaymentFunded: 0,
+          gpuDebt: 0,
+        }],
+      },
+      '2028': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 100,
+          gpuCost: 200,
+          gpuPrepaymentFunded: 60,
+          gpuDebt: 80,
+          gpuCapexUncoveredPercent: 30,
+          dcCapexUncoveredPercent: 40,
+        }],
+      },
+      '2029': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 300,
+          gpuCost: 200,
+          gpuPrepaymentFunded: 60,
+          gpuDebt: 80,
+          dcCapexUncoveredPercent: 40,
+        }],
+      },
+    });
+    const result = getCapexNeed('2028', years, fundingInputs, {
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+    expect(result.display.prepayment).toBeCloseTo(60);
+    expect(result.display.gpuFinancing).toBeCloseTo(80);
+    expect(result.thisYearDcDisplay).toBeCloseTo(70);
+    expect(result.nextYearDcDisplay).toBeCloseTo(60);
+    expect(result.desiredAbf).toBeCloseTo(70 * 0.6 + 60 * 0.6);
+    expect(result.totalNew).toBeCloseTo(330);
+    expect(result.need).toBeCloseTo(70 * 0.4 + 60 * 0.4 + 200 * 0.3);
+  });
+
+  it('applies the CY2026 1/12 fraction to every funding category and total new capex', () => {
+    const gpuInputs = yearInputsFrom({
+      '2025': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 0,
+          gpuCost: 0,
+          gpuPrepaymentFunded: 0,
+          gpuDebt: 0,
+        }],
+      },
+      '2026': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 0,
+          gpuCost: 1200,
+          gpuPrepaymentFunded: 600,
+          gpuDebt: 480,
+          gpuCapexUncoveredPercent: 10,
+        }],
+      },
+      '2027': {
+        siteDcCosts: [{
+          id: 'a',
+          name: 'A',
+          dcCost: 100,
+          gpuCost: 1200,
+          gpuPrepaymentFunded: 600,
+          gpuDebt: 480,
+          dcCapexUncoveredPercent: 20,
+        }],
+      },
+    });
+    const result = getCapexNeed('2026', years, gpuInputs, {
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+    expect(result.funding.prepayment).toBeCloseTo(600 / 12);
+    expect(result.funding.gpuFinancing).toBeCloseTo(480 / 12);
+    expect(result.desiredAbf).toBeCloseTo(30 * 0.8);
+    expect(result.display.prepayment).toBeCloseTo(600);
+    expect(result.totalNew).toBeCloseTo(30 + 1200);
+  });
+
+  it('funds this year’s uncovered GPU capex in the last modeled year, with no next-year DC', () => {
+    const gpuInputs = yearInputsFrom({
+      '2029': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, gpuCost: 0 }] },
+      '2030': { siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, gpuCost: 1000 }] },
+    });
+    const result = getCapexNeed(LAST_MODELED_YEAR, years, gpuInputs, {
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+    expect(result.nextYearDcDisplay).toBe(0);
+    expect(result.thisYearDcDisplay).toBe(0);
+    expect(result.dcNeed).toBe(0);
+    expect(result.newGpuCapexDisplay).toBeCloseTo(1000);
+    expect(result.gpuNeed).toBeCloseTo(100);
+    expect(result.need).toBeCloseTo(100);
   });
 });
 
 describe('dilution schedule', () => {
+  it('funds capex from cash plus dilution equal to the need, with the five categories summing to total new', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': {
+          marketCap: 5000,
+          netProfit: 0,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 0,
+            gpuCost: 0,
+            gpuPrepaymentFunded: 0,
+            gpuDebt: 0,
+          }],
+        },
+        '2027': {
+          marketCap: 8000,
+          netProfit: 0,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 0,
+            gpuCost: 100,
+            gpuPrepaymentFunded: 20,
+            gpuDebt: 50,
+            gpuCapexUncoveredPercent: 30,
+          }],
+        },
+        '2028': {
+          marketCap: 8000,
+          netProfit: 0,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 200,
+            gpuCost: 100,
+            gpuPrepaymentFunded: 20,
+            gpuDebt: 50,
+            dcCapexUncoveredPercent: 40,
+          }],
+        },
+      }),
+      startingCash: 40,
+      notes: [],
+      dcCapexUncoveredPercent: 20,
+      gpuCapexUncoveredPercent: 10,
+    });
+
+    const row = byYear['2027'];
+    expect(row.capexFundedByCash + row.capexFundedByDilution).toBeCloseTo(row.capexNeed);
+    expect(
+      row.capexFundedByPrepayment
+      + row.capexFundedByGpuFinancing
+      + row.capexFundedByDcAbf
+      + row.capexFundedByCash
+      + row.capexFundedByDilution
+      + row.capexFundedByAlreadyPaid
+    ).toBeCloseTo(row.capexTotalNew);
+    expect(row.capexFundedByPrepayment).toBeCloseTo(20);
+    expect(row.capexFundedByGpuFinancing).toBeCloseTo(50);
+    expect(row.capexFundedByDcAbf).toBeCloseTo(0);
+    expect(row.capexNeed).toBeCloseTo(90);
+    expect(row.capexTotalNew).toBeCloseTo(160);
+  });
+
+  it('caps DC ABF at 70% of unencumbered DC and carries encumbrance forward', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': {
+          marketCap: 5000,
+          siteDcCosts: [{ id: 'a', name: 'A', dcCost: 100, operationalPercent: 80 }],
+        },
+        '2027': {
+          marketCap: 8000,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 100,
+            operationalPercent: 100,
+          }, {
+            id: 'b',
+            name: 'B',
+            dcCost: 0,
+            operationalPercent: null,
+          }],
+        },
+        '2028': {
+          marketCap: 8000,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 100,
+            operationalPercent: 100,
+          }, {
+            id: 'b',
+            name: 'B',
+            dcCost: 1000,
+            operationalPercent: 20,
+          }],
+        },
+      }),
+      startingCash: 10000,
+      notes: [],
+      dcCapexUncoveredPercent: 30,
+    });
+
+    expect(byYear['2026'].capexFundedByDcAbf).toBe(0);
+    expect(byYear['2026'].capexAbfAvailable).toBe(0);
+    expect(byYear['2027'].capexUnencumberedDc).toBeCloseTo(100);
+    expect(byYear['2027'].capexAbfAvailable).toBeCloseTo(70);
+    expect(byYear['2027'].capexNextYearDc).toBeCloseTo(300);
+    expect(byYear['2027'].capexAbfDesired).toBeCloseTo(210);
+    expect(byYear['2027'].capexAbfUsed).toBeCloseTo(70);
+    expect(byYear['2027'].capexAbfShortfall).toBeCloseTo(140);
+    expect(byYear['2027'].capexDcEncumbered).toBeCloseTo(100);
+    expect(byYear['2028'].capexUnencumberedDc).toBeCloseTo(0);
+  });
+
+  it('does not let GPU cost add DC ABF capacity', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': {
+          marketCap: 5000,
+          siteDcCosts: [{ id: 'a', name: 'A', dcCost: 10, gpuCost: 5000, operationalPercent: 100 }],
+        },
+        '2027': {
+          marketCap: 8000,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 10,
+            gpuCost: 5000,
+            operationalPercent: 100,
+          }, {
+            id: 'b',
+            name: 'B',
+            dcCost: 1000,
+            operationalPercent: 20,
+          }],
+        },
+      }),
+      startingCash: 10000,
+      notes: [],
+    });
+
+    expect(byYear['2027'].capexUnencumberedDc).toBeCloseTo(10);
+    expect(byYear['2027'].capexAbfAvailable).toBeCloseTo(7);
+    expect(byYear['2027'].capexAbfUsed).toBeCloseTo(7);
+  });
+
+  it('uses extra prepayment after GPUs before cash', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': {
+          marketCap: 5000,
+          siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0, gpuCost: 0, prepaymentExcess: 0 }],
+        },
+        '2027': {
+          marketCap: 8000,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 0,
+            gpuCost: 100,
+            gpuPrepaymentFunded: 100,
+            gpuDebt: 0,
+            prepaymentExcess: 40,
+            gpuCapexUncoveredPercent: 0,
+          }],
+        },
+        '2028': {
+          marketCap: 8000,
+          siteDcCosts: [{
+            id: 'a',
+            name: 'A',
+            dcCost: 200,
+            gpuCost: 100,
+            gpuPrepaymentFunded: 100,
+            gpuDebt: 0,
+            prepaymentExcess: 40,
+            dcCapexUncoveredPercent: 100,
+          }],
+        },
+      }),
+      startingCash: 5,
+      notes: [],
+    });
+
+    const row = byYear['2027'];
+    expect(row.capexNextYearDc).toBeCloseTo(60);
+    expect(row.capexNeed).toBeCloseTo(20);
+    expect(row.capexFundingExtraUsed).toBeCloseTo(40);
+    expect(row.capexFundedByCash).toBeCloseTo(20);
+    expect(row.capexFundedByDilution).toBe(0);
+    expect(row.endingCash).toBeCloseTo(5 + 525 - 20);
+  });
+
   it('carries leftover cash plus profit into the next year', () => {
     const { byYear } = calculateDilutionSchedule({
       years,
@@ -195,6 +643,52 @@ describe('dilution schedule', () => {
     expect(byYear['2026'].endingCash).toBeCloseTo(1100);
     expect(byYear['2027'].startingCash).toBeCloseTo(1100);
     expect(byYear['2027'].endingCash).toBeCloseTo(1100 + 525 + 50);
+  });
+
+  const profitCapexInputs = (netProfit) => yearInputsFrom({
+    '2025': { marketCap: BASE_2025_SHARES * 20 },
+    '2026': { marketCap: 5000, netProfit: 0 },
+    '2027': { marketCap: 8000, netProfit, siteDcCosts: [{ id: 'a', name: 'A', dcCost: 0 }] },
+    '2028': {
+      marketCap: 8000,
+      netProfit: 0,
+      siteDcCosts: [{ id: 'a', name: 'A', dcCost: 3000, dcCapexUncoveredPercent: 100 }],
+    },
+  });
+
+  it('pays capex with cash, then half of positive profit, before issuing shares', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: profitCapexInputs(400),
+      startingCash: 0,
+      notes: [],
+    });
+
+    const row = byYear['2027'];
+    expect(row.availableCash).toBeCloseTo(525);
+    expect(row.capexNeed).toBeCloseTo(900);
+    expect(row.capexProfitAvailable).toBeCloseTo(200);
+    expect(row.capexProfitUsed).toBeCloseTo(200);
+    expect(row.capexGap).toBeCloseTo(900 - 525 - 200);
+    expect(row.capexFundedByCash).toBeCloseTo(525);
+    expect(row.capexFundedByProfit).toBeCloseTo(200);
+    expect(row.capexFundedByDilution).toBeCloseTo(175);
+    expect(row.endingCash).toBeCloseTo(200);
+  });
+
+  it('does not use a loss to pay capex', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: profitCapexInputs(-100),
+      startingCash: 0,
+      notes: [],
+    });
+
+    const row = byYear['2027'];
+    expect(row.capexProfitAvailable).toBe(0);
+    expect(row.capexFundedByProfit).toBe(0);
+    expect(row.capexGap).toBeCloseTo(900 - 525);
+    expect(row.endingCash).toBeCloseTo(-100);
   });
 
   it('deducts note principal in the maturity year', () => {
@@ -313,10 +807,10 @@ describe('dilution schedule', () => {
     });
 
     expect(byYear['2027'].preDilutionPrice).toBeLessThan(0);
-    expect(byYear['2027'].capexNeed).toBeCloseTo(10000);
-    expect(byYear['2027'].capexGap).toBeCloseTo(10000 - 525);
+    expect(byYear['2027'].capexNeed).toBeCloseTo(15000);
+    expect(byYear['2027'].capexGap).toBeCloseTo(15000 - 525);
     expect(byYear['2027'].capexShares).toBe(0);
-    expect(byYear['2027'].endingCash).toBeCloseTo(525 - 10000);
+    expect(byYear['2027'].endingCash).toBeCloseTo(525 - 15000);
   });
 
   it('prices a negative-cash raise at the two-year average with each price floored at $1, and counts it from the next year', () => {
@@ -383,15 +877,41 @@ describe('dilution schedule', () => {
 
     const row = byYear['2026'];
     expect(row.preDilutionPrice).toBeLessThan(0);
-    expect(row.capexNeed).toBeCloseTo(12000 * 0.3 / 12);
-    expect(row.capexGap).toBeCloseTo(200);
+    expect(row.capexNeed).toBeCloseTo(3600);
+    expect(row.capexGap).toBeCloseTo(3500);
     expect(row.actualDilutionPrice).toBeCloseTo(actualPrice);
     expect(row.capexPrice).toBeCloseTo(actualPrice);
-    expect(row.capexShares).toBeCloseTo(200 / actualPrice);
-    expect(row.endingCash).toBeCloseTo(100 + 200 - 300 - 200);
+    expect(row.capexShares).toBeCloseTo(3500 / actualPrice);
+    expect(row.endingCash).toBeCloseTo(-200);
     expect(row.dilutionPrice).toBeCloseTo(actualPrice);
     expect(row.negativeCashPrice).toBeCloseTo(actualPrice);
     expect(row.negativeCashSharesIssued).toBeCloseTo(200 / actualPrice);
+  });
+
+  it('shows actual CY2026 ATM and convertible raises as capex dilution without changing the funding gap', () => {
+    const raise = getActualDilutionRaise('2026');
+    expect(raise.atm).toBe(3700);
+    expect(raise.gpuFinancing).toBe(6455);
+    expect(raise.convertibleTotal).toBeCloseTo(1000 + 1150 + 1150 + 3000);
+    expect(raise.total).toBeCloseTo(10000);
+    expect(getActualDilutionRaise('2027')).toBeNull();
+
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': { marketCap: 5000, netProfit: 0 },
+        '2027': { marketCap: 8000, netProfit: 0 },
+      }),
+      startingCash: 1000,
+      notes: CONVERTIBLE_NOTES,
+    });
+    expect(byYear['2026'].capexFundedByDilution).toBeCloseTo(10000);
+    expect(byYear['2026'].capexFundedByGpuFinancing).toBe(6455);
+    expect(byYear['2026'].capexFundedByCash).toBe(0);
+    expect(byYear['2026'].capexGap).toBe(0);
+    expect(byYear['2026'].capexShares).toBe(0);
+    expect(byYear['2027'].capexActualRaise).toBeNull();
   });
 
   it('records the base share increase from CY2025 to CY2026 and none after', () => {

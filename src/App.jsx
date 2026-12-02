@@ -30,6 +30,7 @@ import {
 } from './constants/scenarios';
 import { calculateDefaultYearlyValuations, calculateYearlyValuations } from './model/dilution';
 import { buildScenarioSites } from './model/siteData';
+import { hasCapexOverride } from './model/siteProfit';
 import { calculateValuation } from './model/valuation';
 import { downloadConfig, readUploadedConfig } from './utils/configFile';
 import { formatScenarioName } from './utils/formatters';
@@ -319,6 +320,13 @@ function App() {
   const selectedScenarioName = customScenarios.find((scenario) => scenario.id === selectedScenario)?.name
     ?? formatScenarioName(selectedScenario);
 
+  const capexOverrides = (field) =>
+    sites
+      .filter((site) => hasCapexOverride(site.data[field]))
+      .map((site) => ({ id: site.id, name: site.name, percent: site.data[field] }));
+  const dcCapexOverrides = capexOverrides('dcCapexUncoveredPercent');
+  const gpuCapexOverrides = capexOverrides('gpuCapexUncoveredPercent');
+
   const siteComponents = {
     Colocation: ColocationSite,
     'Hyperscaler IaaS': HyperscalerSite,
@@ -412,6 +420,8 @@ function App() {
           onDcCapexUncoveredPercentChange={setDcCapexUncoveredPercent}
           gpuCapexUncoveredPercent={gpuCapexUncoveredPercent}
           onGpuCapexUncoveredPercentChange={setGpuCapexUncoveredPercent}
+          dcCapexOverrides={dcCapexOverrides}
+          gpuCapexOverrides={gpuCapexOverrides}
           directShares={directShares}
           onDirectSharesChange={setDirectShares}
           fullyDilutedShares={fullyDilutedShares}
@@ -455,6 +465,8 @@ function App() {
                   result={result}
                   gpuPrices={gpuPrices}
                   gpuHourlyRates={gpuHourlyRates}
+                  modelDcCapexUncoveredPercent={dcCapexUncoveredPercent}
+                  modelGpuCapexUncoveredPercent={gpuCapexUncoveredPercent}
                   updateSite={updateSite}
                   updateSiteName={updateSiteName}
                   toggleSite={toggleSite}

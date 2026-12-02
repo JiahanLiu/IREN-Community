@@ -1,6 +1,12 @@
 import {
   ACTUAL_DILUTION_PRICES,
+  ACTUAL_CAPEX_FUNDING,
+  CAPEX_PROFIT_PERCENT,
   CONVERTIBLE_NOTES,
+  DC_ABF_ADVANCE_PERCENT,
+  DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT,
+  DC_ABF_START_YEAR,
+  DC_CAPEX_ONLINE_YEAR_PERCENT,
   DEFAULT_DC_CAPEX_UNCOVERED_PERCENT,
   DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT,
   DEFAULT_STARTING_CASH,
@@ -23,6 +29,7 @@ import {
 } from '../constants/scenarios';
 import { DEFAULT_GPU_HOURLY_RATES, DEFAULT_GPU_PRICES } from '../constants/gpus';
 import { buildScenarioSites } from './siteData';
+import { hasCapexOverride, resolveCapexUncoveredPercent } from './siteProfit';
 import { MONTHS_PER_YEAR } from './units';
 import { calculateValuation } from './valuation';
 
@@ -85,6 +92,24 @@ export const getNegativeCashPrice = (priorPrice, price) => (
 
 export const getActualDilutionPrice = (year) => ACTUAL_DILUTION_PRICES[String(year)] || 0;
 
+export const getActualDilutionRaise = (year, notes = CONVERTIBLE_NOTES) => {
+  const raise = ACTUAL_CAPEX_FUNDING[String(year)];
+  if (!raise) return null;
+  const convertibles = (raise.convertibleIds || [])
+    .map((id) => notes.find((note) => note.id === id))
+    .filter(Boolean)
+    .map((note) => ({ id: note.id, name: note.name, principal: note.principal || 0 }));
+  const convertibleTotal = convertibles.reduce((sum, note) => sum + note.principal, 0);
+  const atm = raise.atm || 0;
+  return {
+    atm,
+    convertibles,
+    convertibleTotal,
+    total: atm + convertibleTotal,
+    gpuFinancing: raise.gpuFinancing ?? null,
+  };
+};
+
 export const getSettlementYear = (note, lastYear = LAST_MODELED_YEAR) => (
   String(note.maturityYear) <= lastYear ? String(note.maturityYear) : lastYear
 );
@@ -109,61 +134,218 @@ export const getBaseShares = (year) => {
   };
 };
 
-const emptyCapexNeed = (percents) => ({
-  need: 0,
-  newDcCapex: 0,
-  newGpuCapex: 0,
-  dcNeed: 0,
-  gpuNeed: 0,
-  sites: [],
-  dcCapexUncoveredPercent: percents.dcCapexUncoveredPercent,
-  gpuCapexUncoveredPercent: percents.gpuCapexUncoveredPercent,
-  remainingMonths: percents.remainingMonths,
-});
+const sitesById = (yearInputs, year) => Object.fromEntries(
+  (yearInputs[year]?.siteDcCosts || []).map((site) => [site.id, site])
+);
+
+const siteCostDelta = (site, prior, field) =>
+  Math.max(0, (site[field] || 0) - (prior[field] || 0));
+
+export const getDcCapexShares = (paidPercent = 0, onlineYearPercent = DC_CAPEX_ONLINE_YEAR_PERCENT) => {
+  const paid = Number(paidPercent) || 0;
+  return {
+    yearBeforePercent: Math.max(100 - onlineYearPercent - paid, 0),
+    onlinePercent: Math.min(onlineYearPercent, Math.max(100 - paid, 0)),
+  };
+};
+
+export const getEligibleDcAssets = (yearSites = [], priorSites = []) => {
+  const priorById = Object.fromEntries((priorSites || []).map((site) => [site.id, site]));
+  const seen = new Set();
+  const sites = [];
+  let eligible = 0;
+
+  const add = (site, dcCost, reason) => {
+    if (seen.has(site.id) || !(dcCost > 0)) return;
+    seen.add(site.id);
+    eligible += dcCost;
+    sites.push({
+      id: site.id,
+      name: site.name,
+      dcCost,
+      reason,
+      operationalPercent: site.operationalPercent,
+    });
+  };
+
+  (yearSites || []).forEach((site) => {
+    const thisOp = site.operationalPercent;
+    if (thisOp != null && thisOp >= DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT) {
+      add(site, site.dcCost || 0, 'sameYear');
+      return;
+    }
+    const prior = priorById[site.id];
+    if (prior && prior.operationalPercent != null) {
+      add(site, prior.dcCost || 0, 'priorYear');
+    }
+  });
+
+  (priorSites || []).forEach((prior) => {
+    if (prior.operationalPercent != null) {
+      add(prior, prior.dcCost || 0, 'priorYear');
+    }
+  });
+
+  return { eligible, sites };
+};
 
 export const getCapexNeed = (year, years, yearInputs, percents = {}) => {
   const dcCapexUncoveredPercent = percents.dcCapexUncoveredPercent ?? DEFAULT_DC_CAPEX_UNCOVERED_PERCENT;
   const gpuCapexUncoveredPercent = percents.gpuCapexUncoveredPercent ?? DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT;
   const remainingMonths = String(year) === DILUTION_START_YEAR ? START_YEAR_REMAINING_MONTHS : MONTHS_PER_YEAR;
-  const resolved = { dcCapexUncoveredPercent, gpuCapexUncoveredPercent, remainingMonths };
+  const gpuFraction = remainingMonths / MONTHS_PER_YEAR;
+  const thisYearDcFraction = remainingMonths / MONTHS_PER_YEAR;
+  const nextYearDcFraction = 1;
 
   const idx = years.indexOf(String(year));
   const next = years[idx + 1];
-  if (!next) return emptyCapexNeed(resolved);
+  const prior = years[idx - 1];
 
-  const thisById = Object.fromEntries(
-    (yearInputs[year]?.siteDcCosts || []).map((site) => [site.id, {
-      dcCost: site.dcCost || 0,
-      gpuCost: site.gpuCost || 0,
-    }])
+  const overridePercent = (sitePercent, modelPercent) => (
+    hasCapexOverride(sitePercent) ? resolveCapexUncoveredPercent(sitePercent, modelPercent) : null
   );
-  const sites = [];
-  let newDcCapex = 0;
+
+  const collectDc = (sites, priorById, role, fundingFraction) => {
+    const rows = [];
+    let display = 0;
+    let grossDisplay = 0;
+    let funding = 0;
+    let uncoveredDisplay = 0;
+    let uncoveredFunding = 0;
+    let abfDisplay = 0;
+    let abfFunding = 0;
+    const grossSharePercent = role === 'online'
+      ? DC_CAPEX_ONLINE_YEAR_PERCENT
+      : 100 - DC_CAPEX_ONLINE_YEAR_PERCENT;
+    (sites || []).forEach((site) => {
+      const newDc = siteCostDelta(site, priorById[site.id] || {}, 'dcCost');
+      if (!(newDc > 0)) return;
+      const paidPercent = site.dcCapexPaidPercent ?? 0;
+      const shares = getDcCapexShares(paidPercent);
+      const sharePercent = role === 'online' ? shares.onlinePercent : shares.yearBeforePercent;
+      const amount = newDc * sharePercent / 100;
+      const grossAmount = newDc * grossSharePercent / 100;
+      const dcCapexOverridePercent = overridePercent(site.dcCapexUncoveredPercent, dcCapexUncoveredPercent);
+      const uncoveredPct = dcCapexOverridePercent ?? dcCapexUncoveredPercent;
+      display += amount;
+      grossDisplay += grossAmount;
+      funding += amount * fundingFraction;
+      uncoveredDisplay += amount * uncoveredPct / 100;
+      uncoveredFunding += amount * uncoveredPct / 100 * fundingFraction;
+      abfDisplay += amount * (1 - uncoveredPct / 100);
+      abfFunding += amount * (1 - uncoveredPct / 100) * fundingFraction;
+      rows.push({
+        id: site.id,
+        name: site.name,
+        newDcCapex: newDc,
+        sharePercent,
+        paidPercent,
+        role,
+        amount,
+        grossAmount,
+        amountFunding: amount * fundingFraction,
+        dcCapexOverridePercent,
+      });
+    });
+    return { rows, display, grossDisplay, funding, uncoveredDisplay, uncoveredFunding, abfDisplay, abfFunding };
+  };
+
+  const thisById = sitesById(yearInputs, year);
+  const priorById = prior ? sitesById(yearInputs, prior) : {};
+  const thisYearDc = collectDc(yearInputs[year]?.siteDcCosts || [], priorById, 'online', thisYearDcFraction);
+  const nextYearDc = next
+    ? collectDc(yearInputs[next]?.siteDcCosts || [], thisById, 'yearBefore', nextYearDcFraction)
+    : { rows: [], display: 0, grossDisplay: 0, funding: 0, uncoveredDisplay: 0, uncoveredFunding: 0, abfDisplay: 0, abfFunding: 0 };
+
+  const gpuSites = [];
   let newGpuCapex = 0;
-  (yearInputs[next]?.siteDcCosts || []).forEach((site) => {
-    const prior = thisById[site.id] || { dcCost: 0, gpuCost: 0 };
-    const newDc = Math.max(0, (site.dcCost || 0) - prior.dcCost);
-    const newGpu = Math.max(0, (site.gpuCost || 0) - prior.gpuCost);
-    if (newDc > 0 || newGpu > 0) {
-      sites.push({ id: site.id, name: site.name, newDcCapex: newDc, newGpuCapex: newGpu });
-      newDcCapex += newDc;
-      newGpuCapex += newGpu;
-    }
+  let uncoveredGpuCapex = 0;
+  let prepayment = 0;
+  let gpuFinancing = 0;
+  if (prior) {
+    (yearInputs[year]?.siteDcCosts || []).forEach((site) => {
+      const newGpu = siteCostDelta(site, priorById[site.id] || {}, 'gpuCost');
+      if (newGpu > 0) {
+        const gpuCapexOverridePercent = overridePercent(site.gpuCapexUncoveredPercent, gpuCapexUncoveredPercent);
+        gpuSites.push({ id: site.id, name: site.name, newGpuCapex: newGpu, gpuCapexOverridePercent });
+        newGpuCapex += newGpu;
+        uncoveredGpuCapex += newGpu * (gpuCapexOverridePercent ?? gpuCapexUncoveredPercent) / 100;
+        const gpuCost = site.gpuCost || 0;
+        if (gpuCost > 0) {
+          prepayment += newGpu * ((site.gpuPrepaymentFunded || 0) / gpuCost);
+          gpuFinancing += newGpu * ((site.gpuDebt || 0) / gpuCost);
+        }
+      }
+    });
+  }
+
+  let extraPrepaymentDisplay = 0;
+  (yearInputs[year]?.siteDcCosts || []).forEach((site) => {
+    const priorExcess = priorById[site.id]?.prepaymentExcess || 0;
+    extraPrepaymentDisplay += Math.max(0, (site.prepaymentExcess || 0) - priorExcess);
   });
 
-  const yearFraction = remainingMonths / MONTHS_PER_YEAR;
-  const dcNeed = newDcCapex * dcCapexUncoveredPercent / 100 * yearFraction;
-  const gpuNeed = newGpuCapex * gpuCapexUncoveredPercent / 100 * yearFraction;
+  const thisYearDcDisplay = thisYearDc.display;
+  const nextYearDcDisplay = nextYearDc.display;
+  const thisYearDcGrossDisplay = thisYearDc.grossDisplay;
+  const nextYearDcGrossDisplay = nextYearDc.grossDisplay;
+  const alreadyPaidDisplay = Math.max(0, thisYearDcGrossDisplay - thisYearDcDisplay)
+    + Math.max(0, nextYearDcGrossDisplay - nextYearDcDisplay);
+  const newDcCapexDisplay = thisYearDcGrossDisplay + nextYearDcGrossDisplay;
+  const newDcCapex = thisYearDc.funding + nextYearDc.funding;
+  const uncoveredDcDisplay = thisYearDc.uncoveredDisplay + nextYearDc.uncoveredDisplay;
+  const uncoveredDc = thisYearDc.uncoveredFunding + nextYearDc.uncoveredFunding;
+  const desiredAbfDisplay = thisYearDc.abfDisplay + nextYearDc.abfDisplay;
+  const desiredAbf = thisYearDc.abfFunding + nextYearDc.abfFunding;
+  const dcNeed = uncoveredDc;
+  const gpuNeed = uncoveredGpuCapex * gpuFraction;
+  const extraPrepayment = extraPrepaymentDisplay * gpuFraction;
+
   return {
     need: dcNeed + gpuNeed,
     newDcCapex,
-    newGpuCapex,
+    newGpuCapex: newGpuCapex * gpuFraction,
     dcNeed,
     gpuNeed,
-    sites,
+    thisYearDc: thisYearDc.funding,
+    nextYearDc: nextYearDc.funding,
+    thisYearDcDisplay,
+    nextYearDcDisplay,
+    thisYearDcGrossDisplay,
+    nextYearDcGrossDisplay,
+    alreadyPaidDisplay,
+    newDcCapexDisplay,
+    newGpuCapexDisplay: newGpuCapex,
+    uncoveredDc,
+    uncoveredDcDisplay,
+    desiredAbf,
+    desiredAbfDisplay,
+    extraPrepayment,
+    extraPrepaymentDisplay,
+    dcSites: [...thisYearDc.rows, ...nextYearDc.rows],
+    gpuSites,
     dcCapexUncoveredPercent,
     gpuCapexUncoveredPercent,
     remainingMonths,
+    funding: {
+      prepayment: prepayment * gpuFraction,
+      gpuFinancing: gpuFinancing * gpuFraction,
+      dcAbf: desiredAbf,
+    },
+    display: {
+      prepayment,
+      gpuFinancing,
+      desiredAbf: desiredAbfDisplay,
+      uncoveredDc: uncoveredDcDisplay,
+      uncoveredGpu: uncoveredGpuCapex,
+      extraPrepayment: extraPrepaymentDisplay,
+      thisYearDc: thisYearDcGrossDisplay,
+      nextYearDc: nextYearDcGrossDisplay,
+      alreadyPaid: alreadyPaidDisplay,
+      newGpuCapex,
+      totalNew: newDcCapexDisplay + newGpuCapex,
+    },
+    totalNew: newDcCapexDisplay + newGpuCapex,
   };
 };
 
@@ -207,10 +389,37 @@ const emptyRowCapex = {
   capexNeed: 0,
   capexNewDcCapex: 0,
   capexNewGpuCapex: 0,
+  capexThisYearDc: 0,
+  capexNextYearDc: 0,
+  capexThisYearDcNet: 0,
+  capexNextYearDcNet: 0,
   capexDcNeed: 0,
   capexGpuNeed: 0,
   capexRemainingMonths: MONTHS_PER_YEAR,
-  capexNeedSites: [],
+  capexDcSites: [],
+  capexGpuSites: [],
+  capexEligibleDcSites: [],
+  capexFundedByPrepayment: 0,
+  capexFundedByGpuFinancing: 0,
+  capexFundedByDcAbf: 0,
+  capexFundedByCash: 0,
+  capexFundedByProfit: 0,
+  capexFundedByDilution: 0,
+  capexProfitAvailable: 0,
+  capexProfitUsed: 0,
+  capexFundedByAlreadyPaid: 0,
+  capexActualRaise: null,
+  capexTotalNew: 0,
+  capexUnencumberedDc: 0,
+  capexAbfAvailable: 0,
+  capexAbfDesired: 0,
+  capexAbfUsed: 0,
+  capexAbfShortfall: 0,
+  capexFundingAbfShortfall: 0,
+  capexDcEncumbered: 0,
+  capexExtraPrepayment: 0,
+  capexExtraPrepaymentUsed: 0,
+  capexFundingExtraUsed: 0,
 };
 
 const getLockedConvertibles = (convertibleMode, principalSettlements) => {
@@ -232,6 +441,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
   let priorSharePrice = 0;
   let priorNetBase = null;
   let cumulativeWarrantShares = 0;
+  let encumberedDc = 0;
 
   years.forEach((year, index) => {
     const input = yearInputs[year] || { marketCap: 0, netProfit: 0, valuation: {} };
@@ -320,9 +530,46 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       : (settlement?.shares > 0 ? settlement.raised : 0);
     const availableCash = cashBeforePrincipal - principalRepaid + principalRaise;
     const capex = getCapexNeed(year, years, yearInputs, capexPercents);
-    const capexNeed = capex.need;
-    const capexNeedSites = capex.sites;
-    const capexGap = Math.max(0, capexNeed - Math.max(availableCash, 0));
+    const priorYear = years[index - 1];
+    const eligible = getEligibleDcAssets(
+      yearInputs[year]?.siteDcCosts || [],
+      yearInputs[priorYear]?.siteDcCosts || [],
+    );
+    const unencumberedDc = eligible.eligible - encumberedDc;
+    const abfAllowed = String(year) >= DC_ABF_START_YEAR;
+    const abfAvailable = abfAllowed
+      ? DC_ABF_ADVANCE_PERCENT / 100 * Math.max(unencumberedDc, 0)
+      : 0;
+    const abfDesired = capex.desiredAbf;
+    const abfUsed = Math.min(abfDesired, abfAvailable);
+    const abfShortfall = Math.max(0, abfDesired - abfUsed);
+    const dcEncumberedThisYear = DC_ABF_ADVANCE_PERCENT > 0 ? abfUsed / (DC_ABF_ADVANCE_PERCENT / 100) : 0;
+    encumberedDc += dcEncumberedThisYear;
+
+    const displayAbfDesired = capex.desiredAbfDisplay;
+    const displayAbfUsed = abfAllowed
+      ? Math.min(displayAbfDesired, DC_ABF_ADVANCE_PERCENT / 100 * Math.max(unencumberedDc, 0))
+      : 0;
+    const displayAbfShortfall = Math.max(0, displayAbfDesired - displayAbfUsed);
+
+    const fundingNeedBeforeExtra = capex.uncoveredDc + abfShortfall + capex.gpuNeed;
+    const extraUsed = Math.min(capex.extraPrepayment, fundingNeedBeforeExtra);
+    const capexNeed = fundingNeedBeforeExtra - extraUsed;
+    const cashForCapex = Math.max(availableCash, 0);
+    const capexProfitAvailable = CAPEX_PROFIT_PERCENT / 100 * Math.max(input.netProfit || 0, 0);
+    const capexProfitUsed = Math.min(capexProfitAvailable, Math.max(0, capexNeed - cashForCapex));
+    const capexGap = Math.max(0, capexNeed - cashForCapex - capexProfitUsed);
+
+    const displayNeedBeforeExtra = capex.display.uncoveredDc + displayAbfShortfall + capex.display.uncoveredGpu;
+    const displayExtraUsed = Math.min(capex.display.extraPrepayment, displayNeedBeforeExtra);
+    const displayNeed = displayNeedBeforeExtra - displayExtraUsed;
+    const actualRaise = getActualDilutionRaise(year, notes);
+    const displayNeedAfterRaise = actualRaise ? Math.max(0, displayNeed - actualRaise.total) : displayNeed;
+    const capexFundedByCash = Math.min(displayNeedAfterRaise, cashForCapex);
+    const capexFundedByProfit = Math.min(capexProfitAvailable, displayNeedAfterRaise - capexFundedByCash);
+    const capexFundedByDilution = actualRaise
+      ? actualRaise.total
+      : displayNeed - capexFundedByCash - capexFundedByProfit;
     const actualDilutionPrice = getActualDilutionPrice(year);
 
     let convertibleShares = 0;
@@ -397,12 +644,39 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       principalRaise,
       principalShares,
       capexNeed,
-      capexNewDcCapex: capex.newDcCapex,
-      capexNewGpuCapex: capex.newGpuCapex,
+      capexNewDcCapex: capex.newDcCapexDisplay,
+      capexNewGpuCapex: capex.display.newGpuCapex,
+      capexThisYearDc: capex.thisYearDcGrossDisplay,
+      capexNextYearDc: capex.nextYearDcGrossDisplay,
+      capexThisYearDcNet: capex.thisYearDcDisplay,
+      capexNextYearDcNet: capex.nextYearDcDisplay,
       capexDcNeed: capex.dcNeed,
       capexGpuNeed: capex.gpuNeed,
       capexRemainingMonths: capex.remainingMonths,
-      capexNeedSites,
+      capexDcSites: capex.dcSites,
+      capexGpuSites: capex.gpuSites,
+      capexEligibleDcSites: eligible.sites,
+      capexFundedByPrepayment: capex.display.prepayment + displayExtraUsed,
+      capexFundedByGpuFinancing: actualRaise?.gpuFinancing ?? capex.display.gpuFinancing,
+      capexFundedByDcAbf: displayAbfUsed,
+      capexFundedByCash,
+      capexFundedByProfit,
+      capexFundedByDilution,
+      capexProfitAvailable,
+      capexProfitUsed,
+      capexFundedByAlreadyPaid: capex.alreadyPaidDisplay,
+      capexActualRaise: actualRaise,
+      capexTotalNew: capex.display.totalNew,
+      capexUnencumberedDc: unencumberedDc,
+      capexAbfAvailable: abfAvailable,
+      capexAbfDesired: displayAbfDesired,
+      capexAbfUsed: displayAbfUsed,
+      capexAbfShortfall: displayAbfShortfall,
+      capexFundingAbfShortfall: abfShortfall,
+      capexDcEncumbered: dcEncumberedThisYear,
+      capexExtraPrepayment: capex.display.extraPrepayment,
+      capexExtraPrepaymentUsed: displayExtraUsed,
+      capexFundingExtraUsed: extraUsed,
       dcCapexUncoveredPercent: capex.dcCapexUncoveredPercent,
       gpuCapexUncoveredPercent: capex.gpuCapexUncoveredPercent,
       capexGap,
@@ -474,6 +748,13 @@ const yearInputFromValuation = (valuation) => ({
     name: result.site.name,
     dcCost: result.dcCost || 0,
     gpuCost: result.gpuCost || 0,
+    dcCapexUncoveredPercent: result.site.data?.dcCapexUncoveredPercent ?? null,
+    gpuCapexUncoveredPercent: result.site.data?.gpuCapexUncoveredPercent ?? null,
+    gpuPrepaymentFunded: result.gpuPrepaymentFunded || 0,
+    gpuDebt: result.gpuDebt || 0,
+    prepaymentExcess: result.prepaymentExcess || 0,
+    operationalPercent: result.site.enabled ? (result.site.data?.operationalPercent ?? 100) : null,
+    dcCapexPaidPercent: result.site.data?.dcCapexPaidPercent ?? 0,
   })),
   valuation,
 });

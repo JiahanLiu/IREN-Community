@@ -1,9 +1,35 @@
 import { GPU_DISPLAY_NAMES } from '../constants/gpus';
+import { formatPercent } from '../utils/formatters';
 import { getEffectiveGpus, getEffectiveRevenue } from './siteData';
 import { HOURS_PER_YEAR, MONTHS_PER_YEAR, getItLoadMW, getUsedItLoadMW } from './units';
 
 export const calculateRevenuePerMW = (gpusPerMW, hourlyRate) =>
   ((gpusPerMW || 0) * (hourlyRate || 0) * HOURS_PER_YEAR) / 1e6;
+
+// A site's dc/gpuCapexUncoveredPercent replaces the model % unless it is null, undefined, or ''.
+export const hasCapexOverride = (sitePercent) =>
+  sitePercent !== null && sitePercent !== undefined && sitePercent !== '';
+
+export const resolveCapexUncoveredPercent = (sitePercent, modelPercent) =>
+  hasCapexOverride(sitePercent) ? (Number(sitePercent) || 0) : (modelPercent || 0);
+
+export const calculatePrepayment = (data, revenue, gpuCost, steps) => {
+  const mode = data.prepaymentMode || 'revenue';
+  if (mode === 'gpu') {
+    const percent = data.prepaymentGpuPercent || 0;
+    const prepayment = (gpuCost || 0) * percent / 100;
+    if (steps) {
+      steps.push(`Prepayment (% of GPU Cost): $${(gpuCost || 0).toFixed(2)}M × ${percent}% = $${prepayment.toFixed(2)}M`);
+    }
+    return prepayment;
+  }
+  const percent = data.prepaymentRevenuePercent || 0;
+  const prepayment = (revenue || 0) * percent / 100;
+  if (steps) {
+    steps.push(`Prepayment (% of Revenue): $${(revenue || 0).toFixed(2)}M × ${percent}% = $${prepayment.toFixed(2)}M`);
+  }
+  return prepayment;
+};
 
 const gpuLabel = (gpuType) => GPU_DISPLAY_NAMES[gpuType] || gpuType;
 
@@ -29,6 +55,7 @@ export const calculateColocationProfit = (data) => {
 
   const revenue = itLoad * (data.revenuePerMW || 0);
   steps.push(`Revenue: ${itLoad.toFixed(2)} MW × $${(data.revenuePerMW || 0)}M/MW-yr = $${revenue.toFixed(2)}M/yr`);
+  const prepayment = calculatePrepayment(data, revenue, 0, steps);
 
   const dcCost = itLoad * (data.dcCostPerMW || 0);
   steps.push(`DC Cost: ${itLoad.toFixed(2)} MW × $${(data.dcCostPerMW || 0)}M/MW = $${dcCost.toFixed(2)}M`);
@@ -54,7 +81,21 @@ export const calculateColocationProfit = (data) => {
   const paybackPeriod = revenue > 0 ? dcCost / revenue : Infinity;
   steps.push(`Payback Period: $${dcCost.toFixed(2)}M / $${revenue.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
 
-  return { netProfit, revenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod, dcCost, gpuCost: 0 };
+  return {
+    netProfit,
+    revenue,
+    steps,
+    paybackYears,
+    totalCashflow20yr,
+    itLoad,
+    paybackPeriod,
+    dcCost,
+    gpuCost: 0,
+    gpuPrepaymentFunded: 0,
+    gpuDebt: 0,
+    dcDebt: 0,
+    prepaymentExcess: prepayment,
+  };
 };
 
 const calculateMonthlyPayment = (principal, annualRate, years) => {
@@ -94,26 +135,39 @@ const calculateTotalInterest = (principal, annualRate, years, steps) => {
   return totalInterest;
 };
 
-const calculateFinancing = ({ gpuCost, dcCost, prepayment, interestRate, debtYears }, funding, steps) => {
+const calculateFinancing = ({
+  gpuCost,
+  dcCost,
+  prepayment,
+  interestRate,
+  debtYears,
+  siteGpuCapexUncoveredPercent,
+  siteDcCapexUncoveredPercent,
+}, funding, steps) => {
   const years = debtYears || 1;
   const annualRate = (interestRate || 0) / 100;
-  const gpuCashPercent = funding.gpuCapexUncoveredPercent || 0;
-  const dcCashPercent = funding.dcCapexUncoveredPercent || 0;
+  const gpuOverride = hasCapexOverride(siteGpuCapexUncoveredPercent);
+  const dcOverride = hasCapexOverride(siteDcCapexUncoveredPercent);
+  const gpuCashPercent = resolveCapexUncoveredPercent(siteGpuCapexUncoveredPercent, funding.gpuCapexUncoveredPercent);
+  const dcCashPercent = resolveCapexUncoveredPercent(siteDcCapexUncoveredPercent, funding.dcCapexUncoveredPercent);
   const gpuCashFunded = gpuCost * gpuCashPercent / 100;
   const dcCashFunded = dcCost * dcCashPercent / 100;
+  const prepaymentApplied = Math.min(prepayment || 0, Math.max(gpuCost - gpuCashFunded, 0));
   const gpuDebt = Math.max(gpuCost - gpuCashFunded - prepayment, 0);
   const dcDebt = dcCost - dcCashFunded;
   const initialDebt = gpuDebt + dcDebt;
 
   if (steps) {
     if (gpuCashPercent > 0) {
-      steps.push(`GPU Cash/Dilution Funded: $${gpuCost.toFixed(2)}M × ${gpuCashPercent}% = $${gpuCashFunded.toFixed(2)}M`);
+      const source = gpuOverride ? ' (Site Override)' : '';
+      steps.push(`GPU Cash/Dilution Funded${source}: $${gpuCost.toFixed(2)}M × ${formatPercent(gpuCashPercent)} = $${gpuCashFunded.toFixed(2)}M`);
       steps.push(`GPU Debt: $${gpuCost.toFixed(2)}M - $${gpuCashFunded.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${gpuDebt.toFixed(2)}M`);
     } else {
       steps.push(`GPU Debt: $${gpuCost.toFixed(2)}M - $${prepayment.toFixed(2)}M = $${gpuDebt.toFixed(2)}M`);
     }
     if (dcCashPercent > 0) {
-      steps.push(`DC Cash/Dilution Funded: $${dcCost.toFixed(2)}M × ${dcCashPercent}% = $${dcCashFunded.toFixed(2)}M`);
+      const source = dcOverride ? ' (Site Override)' : '';
+      steps.push(`DC Cash/Dilution Funded${source}: $${dcCost.toFixed(2)}M × ${formatPercent(dcCashPercent)} = $${dcCashFunded.toFixed(2)}M`);
       steps.push(`DC Debt: $${dcCost.toFixed(2)}M - $${dcCashFunded.toFixed(2)}M = $${dcDebt.toFixed(2)}M`);
     } else {
       steps.push(`DC Debt: $${dcCost.toFixed(2)}M`);
@@ -138,7 +192,8 @@ const calculateFinancing = ({ gpuCost, dcCost, prepayment, interestRate, debtYea
     steps.push(`Average Interest/yr: $${totalInterest.toFixed(2)}M / ${years} yrs = $${interestPerYear.toFixed(2)}M/yr`);
   }
 
-  return { totalInterest, gpuInterest, dcInterest, interestPerYear };
+  const prepaymentExcess = Math.max(0, (prepayment || 0) - prepaymentApplied);
+  return { totalInterest, gpuInterest, dcInterest, interestPerYear, prepaymentApplied, prepaymentExcess, gpuDebt, dcDebt };
 };
 
 const hardwareCostFromGpus = (gpuMap, gpuPrices, steps) => {
@@ -198,15 +253,25 @@ export const calculateHyperscalerProfit = (data, gpuPrices, funding = {}) => {
   const dcDepreciation = dcCost / (data.dcLifetime || 1);
   steps.push(`DC Depreciation: (${itLoad.toFixed(2)} MW × $${(data.dcCostPerMW || 0)}M/MW) / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
 
-  const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
-  steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
+  const prepayment = calculatePrepayment(data, revenue, totalHardwareCost, steps);
 
-  const { totalInterest, gpuInterest, dcInterest, interestPerYear } = calculateFinancing({
+  const {
+    totalInterest,
+    gpuInterest,
+    dcInterest,
+    interestPerYear,
+    prepaymentApplied,
+    prepaymentExcess,
+    gpuDebt,
+    dcDebt,
+  } = calculateFinancing({
     gpuCost: totalHardwareCost,
     dcCost,
     prepayment,
     interestRate: data.interestRate,
     debtYears: data.debtYears,
+    siteGpuCapexUncoveredPercent: data.gpuCapexUncoveredPercent,
+    siteDcCapexUncoveredPercent: data.dcCapexUncoveredPercent,
   }, funding, steps);
 
   const residualValue = totalHardwareCost * (data.residualValue / 100);
@@ -248,7 +313,21 @@ export const calculateHyperscalerProfit = (data, gpuPrices, funding = {}) => {
   const paybackPeriod = ebitdaPerYear > 0 ? totalCosts / ebitdaPerYear : Infinity;
   steps.push(`Payback Period: ($${totalHardwareCost.toFixed(2)}M + $${dcCost.toFixed(2)}M + $${totalInterest.toFixed(2)}M) / $${ebitdaPerYear.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
 
-  return { netProfit, revenue: annualRevenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod, dcCost, gpuCost: totalHardwareCost };
+  return {
+    netProfit,
+    revenue: annualRevenue,
+    steps,
+    paybackYears,
+    totalCashflow20yr,
+    itLoad,
+    paybackPeriod,
+    dcCost,
+    gpuCost: totalHardwareCost,
+    gpuPrepaymentFunded: prepaymentApplied,
+    gpuDebt,
+    dcDebt,
+    prepaymentExcess,
+  };
 };
 
 export const calculateIRENCloudProfit = (data, gpuPrices, funding = {}) => {
@@ -301,15 +380,25 @@ export const calculateIRENCloudProfit = (data, gpuPrices, funding = {}) => {
     steps.push(`DC Depreciation: $${dcCost.toFixed(2)}M / ${(data.dcLifetime || 1)} yrs = $${dcDepreciation.toFixed(2)}M/yr`);
   }
 
-  const prepayment = revenue * ((data.prepaymentPercent || 0) / 100);
-  steps.push(`Prepayment: $${revenue.toFixed(2)}M × ${(data.prepaymentPercent || 0)}% = $${prepayment.toFixed(2)}M`);
+  const prepayment = calculatePrepayment(data, revenue, calculatedGpuCost, steps);
 
-  const { totalInterest, gpuInterest, dcInterest, interestPerYear: averageInterestPerYear } = calculateFinancing({
+  const {
+    totalInterest,
+    gpuInterest,
+    dcInterest,
+    interestPerYear: averageInterestPerYear,
+    prepaymentApplied,
+    prepaymentExcess,
+    gpuDebt,
+    dcDebt,
+  } = calculateFinancing({
     gpuCost: financedGpuCost,
     dcCost,
     prepayment,
     interestRate: data.interestRate,
     debtYears: data.debtYears,
+    siteGpuCapexUncoveredPercent: data.gpuCapexUncoveredPercent,
+    siteDcCapexUncoveredPercent: data.dcCapexUncoveredPercent,
   }, funding, steps);
 
   const residualValue = calculatedGpuCost * ((data.residualValue || 0) / 100);
@@ -353,7 +442,21 @@ export const calculateIRENCloudProfit = (data, gpuPrices, funding = {}) => {
   const paybackPeriod = ebitda > 0 ? totalCosts / ebitda : Infinity;
   steps.push(`Payback Period: ($${calculatedGpuCost.toFixed(2)}M + $${dcCost.toFixed(2)}M + $${totalInterest.toFixed(2)}M) / $${ebitda.toFixed(2)}M/yr = ${paybackPeriod.toFixed(1)} years`);
 
-  return { netProfit, revenue, steps, paybackYears, totalCashflow20yr, itLoad, paybackPeriod, dcCost, gpuCost: calculatedGpuCost };
+  return {
+    netProfit,
+    revenue,
+    steps,
+    paybackYears,
+    totalCashflow20yr,
+    itLoad,
+    paybackPeriod,
+    dcCost,
+    gpuCost: calculatedGpuCost,
+    gpuPrepaymentFunded: prepaymentApplied,
+    gpuDebt,
+    dcDebt,
+    prepaymentExcess,
+  };
 };
 
 export const applyOperationalPercent = (result, data) => {
@@ -406,6 +509,10 @@ const EMPTY_PROFIT = {
   paybackPeriod: 0,
   dcCost: 0,
   gpuCost: 0,
+  gpuPrepaymentFunded: 0,
+  gpuDebt: 0,
+  dcDebt: 0,
+  prepaymentExcess: 0,
 };
 
 export const calculateSiteNetProfit = (site, gpuPrices, gpuHourlyRates, funding = {}) => {

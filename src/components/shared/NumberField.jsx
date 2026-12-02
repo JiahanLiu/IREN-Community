@@ -10,6 +10,7 @@ function NumberField({
   step,
   disabled,
   ariaLabel,
+  placeholder,
   className = 'input-row',
 }) {
   const commit = (raw) => {
@@ -27,6 +28,7 @@ function NumberField({
         step={step}
         aria-label={ariaLabel || label}
         value={value}
+        placeholder={placeholder}
         disabled={disabled}
         style={disabled ? { backgroundColor: '#f0f0f0', cursor: 'not-allowed' } : undefined}
         onChange={(e) => onChange(e.target.value === '' ? '' : parseFloat(e.target.value))}

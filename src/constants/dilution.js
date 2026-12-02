@@ -7,6 +7,12 @@ export const START_YEAR_REMAINING_MONTHS = 1;
 export const LAST_MODELED_YEAR = '2030';
 export const DEFAULT_DC_CAPEX_UNCOVERED_PERCENT = 30;
 export const DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT = 0;
+export const DC_CAPEX_ONLINE_YEAR_PERCENT = 70;
+export const DC_ABF_START_YEAR = '2027';
+export const DC_ABF_ADVANCE_PERCENT = 70;
+export const DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT = 50;
+// Share of a year's positive net profit that can pay that year's capex before shares are issued.
+export const CAPEX_PROFIT_PERCENT = 50;
 // $/share. A price below this, including a negative one, counts as this in the negative-cash raise average.
 export const NEGATIVE_CASH_PRICE_FLOOR = 1;
 // $/share. Replaces the modeled dilution price for capex and negative-cash shares in these years.
@@ -14,6 +20,16 @@ export const NEGATIVE_CASH_PRICE_FLOOR = 1;
 // + ~$548M (Jul–Sep) + ~$630M (Oct) for 76,806,302 shares.
 export const ACTUAL_DILUTION_PRICES = {
   '2026': (380.022 + 2112.035 + 548 + 630) / 76.806302,
+};
+// $M of actual funding that year, shown in that year's full-year capex breakdown only.
+// Already reflected in starting cash and the share count, so the model does not use it.
+// gpuFinancing: the three major GPU facilities disclosed for CY2026.
+export const ACTUAL_CAPEX_FUNDING = {
+  '2026': {
+    gpuFinancing: 6455,
+    atm: 3700,
+    convertibleIds: ['2031-0.00', '2032-0.25', '2033-1.00-jun', '2033-1.00-dec'],
+  },
 };
 
 export const NVIDIA_WARRANTS = {

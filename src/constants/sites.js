@@ -9,6 +9,9 @@ export const SITE_TYPE_DEFAULTS = {
     revenuePerMW: 1.83,
     dcCostPerMW: 20,
     dcLifetime: 20,
+    prepaymentRevenuePercent: 30,
+    dcCapexUncoveredPercent: null,
+    dcCapexPaidPercent: 0,
     unusedItLoadMW: 0,
     operationalPercent: 100,
   },
@@ -23,7 +26,12 @@ export const SITE_TYPE_DEFAULTS = {
     totalHardwareCost: 0,
     dcCostPerMW: 20,
     dcLifetime: 20,
-    prepaymentPercent: 25,
+    prepaymentMode: 'revenue',
+    prepaymentRevenuePercent: 25,
+    prepaymentGpuPercent: 50,
+    dcCapexUncoveredPercent: null,
+    gpuCapexUncoveredPercent: null,
+    dcCapexPaidPercent: 0,
     interestRate: 7.5,
     debtYears: 5,
     residualValue: 0,
@@ -44,7 +52,12 @@ export const SITE_TYPE_DEFAULTS = {
     autoscaleGPUs: true,
     gpuPaidOffPercent: 0,
     gpuUsefulLife: 5,
-    prepaymentPercent: 0,
+    prepaymentMode: 'gpu',
+    prepaymentRevenuePercent: 30,
+    prepaymentGpuPercent: 50,
+    dcCapexUncoveredPercent: null,
+    gpuCapexUncoveredPercent: null,
+    dcCapexPaidPercent: 0,
     interestRate: 9,
     debtYears: 5,
     residualValue: 0,
@@ -82,8 +95,9 @@ const gpuCostFromCounts = (counts) =>
     sum + (count || 0) * (GPU_TYPES[type]?.price || 0) / 1e6
   ), 0);
 
-const paidOffPercent = (gpuCost, financed) =>
-  gpuCost > 0 ? 100 * (1 - financed / gpuCost) : 0;
+// covered: $M of GPU cost paid by financing and customer prepayments.
+const gpuCapexUncoveredPercent = (gpuCost, covered) =>
+  gpuCost > 0 ? 100 * (1 - covered / gpuCost) : 0;
 
 // $397.8M of GPU financing is allocated to Liquid Cooled first, then Air Cooled.
 const PG_GPU_FINANCED = 397.8;
@@ -94,13 +108,21 @@ const PG_AIR_GPU_COST = gpuCostFromCounts(PG_AIR_GPUS);
 const PG_LIQUID_FINANCED = Math.min(PG_GPU_FINANCED, PG_LIQUID_GPU_COST);
 const PG_AIR_FINANCED = PG_GPU_FINANCED - PG_LIQUID_FINANCED;
 
+// Microsoft contract: $3.65B GPU financing ($2.10B USPP + $1.55B DDTL) plus the
+// $1.94B prepayment (20% of the $9.7B contract).
+const HORIZON_1_4_GPUS = { msftGb3002025: 76000 };
+const HORIZON_1_4_GPU_COST = gpuCostFromCounts(HORIZON_1_4_GPUS);
+const HORIZON_1_4_GPU_FINANCED = 3650;
+const HORIZON_1_4_PREPAYMENT = 1940;
+
 export const SITES = [
   {
     id: 'prince-george-air-cooled',
     name: 'Prince George - Air Cooled',
     type: 'IREN Cloud',
     pue: 1.1,
-    gpuPaidOffPercent: paidOffPercent(PG_AIR_GPU_COST, PG_AIR_FINANCED),
+    gpuCapexUncoveredPercent: gpuCapexUncoveredPercent(PG_AIR_GPU_COST, PG_AIR_FINANCED),
+    prepaymentGpuPercent: 0,
     interestRate: 7,
     phases: {
       2025: {
@@ -114,7 +136,6 @@ export const SITES = [
     name: 'Prince George - Liquid Cooled',
     type: 'IREN Cloud',
     pue: 1.1,
-    gpuPaidOffPercent: paidOffPercent(PG_LIQUID_GPU_COST, PG_LIQUID_FINANCED),
     interestRate: 7,
     phases: {
       2025: {
@@ -128,6 +149,7 @@ export const SITES = [
     name: 'Mackenzie',
     type: 'IREN Cloud',
     pue: 1.1,
+    dcCapexPaidPercent: 100,
     interestRate: 9,
     phases: {
       2025: {
@@ -157,12 +179,17 @@ export const SITES = [
     pue: 1.5,
     unusedItLoadMW: 300 / 1.5 - 76000 / GPU_TYPES.msftGb3002025.gpusPerMW,
     dcCostPerMW: 15,
-    prepaymentPercent: 20,
+    prepaymentRevenuePercent: 20,
+    dcCapexPaidPercent: 100,
+    gpuCapexUncoveredPercent: gpuCapexUncoveredPercent(
+      HORIZON_1_4_GPU_COST,
+      HORIZON_1_4_GPU_FINANCED + HORIZON_1_4_PREPAYMENT,
+    ),
     interestRate: 6,
     phases: {
       2025: {
         sizeMW: 300,
-        gpus: gpus({ msftGb3002025: 76000 }),
+        gpus: gpus(HORIZON_1_4_GPUS),
       },
     },
   },
@@ -172,9 +199,10 @@ export const SITES = [
     type: 'Hyperscaler IaaS',
     pue: 1.5,
     dcCostPerMW: 18,
+    dcCapexPaidPercent: 25,
     interestRate: 7.5,
     phases: {
-      2025: {
+      2027: {
         sizeMW: 150,
         gpus: fillGpus('veraRubin2027', 100),
       },
@@ -186,6 +214,7 @@ export const SITES = [
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
+    dcCapexPaidPercent: 100,
     interestRate: 9,
     phases: {
       2025: {
@@ -200,15 +229,12 @@ export const SITES = [
     type: 'IREN Cloud',
     pue: 1.375,
     retrofitCapexPerMW: 8,
+    dcCapexPaidPercent: 25,
     interestRate: 7.5,
     phases: {
-      2025: {
-        sizeMW: 20,
-        gpus: gpus({ b3002026: 6666 }),
-      },
       2027: {
         sizeMW: 60,
-        gpus: gpus({ b3002026: 20000 }),
+        gpus: gpus({ b2002026: Math.floor((60 / 1.375) * GPU_TYPES.b2002026.gpusPerMW) }),
       },
     },
   },
@@ -245,6 +271,7 @@ export const SITES = [
     name: 'SW1 Block 1 - 2027',
     type: 'Hyperscaler IaaS',
     pue: 1.5,
+    dcCapexPaidPercent: 12.5,
     phases: {
       2027: {
         sizeMW: 300,

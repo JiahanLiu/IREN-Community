@@ -8,8 +8,21 @@ import NumberField from '../shared/NumberField';
 import YesNoField from '../shared/YesNoField';
 import { getEffectiveGpus, getEffectiveRevenue } from '../../model/siteData';
 import { getUsedItLoadMW } from '../../model/units';
+import { formatPercent } from '../../utils/formatters';
 
-function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, updateSiteName, toggleSite, toggleAccordion, deleteSite }) {
+function HyperscalerSite({
+  site,
+  result,
+  gpuPrices,
+  gpuHourlyRates,
+  modelDcCapexUncoveredPercent,
+  modelGpuCapexUncoveredPercent,
+  updateSite,
+  updateSiteName,
+  toggleSite,
+  toggleAccordion,
+  deleteSite,
+}) {
   const update = (field, value) => {
     updateSite(site.id, { [field]: value });
   };
@@ -163,10 +176,65 @@ function HyperscalerSite({ site, result, gpuPrices, gpuHourlyRates, updateSite, 
                     onChange={(value) => update('dcLifetime', value)}
                     fallback={1}
                   />
+                  <div className="input-row">
+                    <label>Prepayment Basis</label>
+                    <div className="radio-group">
+                      <label>
+                        <input
+                          type="radio"
+                          checked={(site.data.prepaymentMode || 'revenue') === 'revenue'}
+                          onChange={() => update('prepaymentMode', 'revenue')}
+                        />
+                        % of Revenue
+                      </label>
+                      <label>
+                        <input
+                          type="radio"
+                          checked={site.data.prepaymentMode === 'gpu'}
+                          onChange={() => update('prepaymentMode', 'gpu')}
+                        />
+                        % of GPU Cost
+                      </label>
+                    </div>
+                  </div>
+                  {(site.data.prepaymentMode || 'revenue') === 'revenue' ? (
+                    <NumberField
+                      label="Prepayment % of Revenue"
+                      value={site.data.prepaymentRevenuePercent ?? 0}
+                      onChange={(value) => update('prepaymentRevenuePercent', value)}
+                    />
+                  ) : (
+                    <NumberField
+                      label="Prepayment % of GPU Cost"
+                      value={site.data.prepaymentGpuPercent ?? 0}
+                      onChange={(value) => update('prepaymentGpuPercent', value)}
+                    />
+                  )}
                   <NumberField
-                    label="Prepayment % of Revenue"
-                    value={site.data.prepaymentPercent}
-                    onChange={(value) => update('prepaymentPercent', value)}
+                    label="DC Capex Already Paid %"
+                    value={site.data.dcCapexPaidPercent ?? 0}
+                    onChange={(value) => update('dcCapexPaidPercent', value)}
+                    min="0"
+                    max="100"
+                    step="0.1"
+                  />
+                  <NumberField
+                    label="DC Capex Not Covered % - Site Override"
+                    value={site.data.dcCapexUncoveredPercent ?? ''}
+                    onChange={(value) => update('dcCapexUncoveredPercent', value === '' ? null : value)}
+                    fallback={null}
+                    placeholder={`Blank uses Global Model Parameters (${formatPercent(modelDcCapexUncoveredPercent)})`}
+                    min="0"
+                    max="100"
+                  />
+                  <NumberField
+                    label="GPU Capex Not Covered % - Site Override"
+                    value={site.data.gpuCapexUncoveredPercent ?? ''}
+                    onChange={(value) => update('gpuCapexUncoveredPercent', value === '' ? null : value)}
+                    fallback={null}
+                    placeholder={`Blank uses Global Model Parameters (${formatPercent(modelGpuCapexUncoveredPercent)})`}
+                    min="0"
+                    max="100"
                   />
                   <NumberField
                     label="Interest Rate (%)"

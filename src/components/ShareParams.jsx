@@ -1,6 +1,11 @@
 import React from 'react';
 import {
   ACTUAL_DILUTION_PRICES,
+  CAPEX_PROFIT_PERCENT,
+  DC_ABF_ADVANCE_PERCENT,
+  DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT,
+  DC_ABF_START_YEAR,
+  DC_CAPEX_ONLINE_YEAR_PERCENT,
   DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
   NEGATIVE_CASH_PRICE_FLOOR,
@@ -10,7 +15,7 @@ import {
 } from '../constants/dilution';
 import { SCENARIO_YEARS } from '../constants/scenarios';
 import { MONTHS_PER_YEAR } from '../model/units';
-import { formatScenarioName, formatShares, formatValue } from '../utils/formatters';
+import { formatPercent, formatScenarioName, formatShares, formatValue } from '../utils/formatters';
 import Accordion from './shared/Accordion';
 import CalcSteps from './shared/CalcSteps';
 import NumberField from './shared/NumberField';
@@ -41,9 +46,9 @@ const FlowArrow = ({ x1, y1, x2, y2 }) => (
 const DilutionFlow = () => (
   <svg
     className="dilution-flow"
-    viewBox="0 0 1106 168"
+    viewBox="0 0 922 168"
     role="img"
-    aria-label="Dilution cash and share flow: cash in hand funds uncovered capex, a gap issues shares this year, and negative ending cash issues shares the next year"
+    aria-label="Dilution cash and share flow: cash in hand plus extra prepayment funds uncovered capex after DC ABF, a gap issues shares this year, and negative ending cash issues shares the next year"
   >
     <defs>
       <marker id="dilution-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -52,17 +57,15 @@ const DilutionFlow = () => (
     </defs>
     <FlowBox x={8} y={44} width={160} height={80} lines={['Cash in hand', 'start + warrant cash', '− convertible', 'principal (CY2029+)']} />
     <FlowArrow x1={168} y1={84} x2={190} y2={84} />
-    <FlowBox x={192} y={44} width={160} height={80} lines={['Capex need', 'uncovered % of', 'next year’s capex']} />
+    <FlowBox x={192} y={44} width={160} height={80} lines={['Capex need', '70/30 DC + GPU']} />
     <FlowArrow x1={352} y1={84} x2={374} y2={84} />
-    <FlowBox x={376} y={44} width={160} height={80} lines={['Funding gap', 'max(0, need − cash)']} />
+    <FlowBox x={376} y={44} width={160} height={80} lines={['Utilize Prepayments,', 'GPU Financing,', 'DC ABF']} />
     <FlowArrow x1={536} y1={84} x2={558} y2={84} />
-    <FlowBox x={560} y={44} width={160} height={80} lines={['Capex shares', 'this year', 'gap / pre-dilution', 'price']} />
-    <FlowArrow x1={720} y1={84} x2={742} y2={84} />
-    <FlowBox x={744} y={44} width={160} height={80} lines={['Ending cash', 'cash + proceeds', '− need + profit']} />
-    <FlowArrow x1={904} y1={70} x2={926} y2={44} />
-    <FlowArrow x1={904} y1={98} x2={926} y2={124} />
-    <FlowBox x={928} y={4} width={170} height={72} lines={['Issue shares at', 'average price;', 'count next year,', 'which starts at $0']} />
-    <FlowBox x={928} y={92} width={170} height={72} lines={['Leftover cash', 'starts the next year']} />
+    <FlowBox x={560} y={44} width={160} height={80} lines={['Look at remaining', 'balance']} />
+    <FlowArrow x1={720} y1={70} x2={742} y2={44} />
+    <FlowArrow x1={720} y1={98} x2={742} y2={124} />
+    <FlowBox x={744} y={4} width={170} height={72} lines={['Issue share price at', 'average price between', 'start and end of year']} />
+    <FlowBox x={744} y={92} width={170} height={72} lines={['Leftover cash added', 'cash in hand']} />
   </svg>
 );
 
@@ -75,26 +78,16 @@ const DilutionMethod = () => (
       V / P shares. N is conversion shares, K is the conversion price (also the capped-call strike), M is
       capped-call shares, and C is the cap. Between the strike and the cap, capped calls can offset the
       whole premium. Above the cap, only the value over the cap remains. Below the strike there is no
-      conversion value (V = 0), so the note is paid off like debt, as described below.
+      conversion value (V = 0), so the note is paid off as debt.
     </p>
     <p>
-      Convertible principal is paid in each note’s settlement year (CY2029 for the 2029 notes, CY2030 for the rest),
-      whether the price is above or below the strike. Cash in hand that year is used first. If it is not
-      enough, the shortfall is raised by issuing however many shares it takes at the settlement price.
-    </p>
-    <p>
-      The share count depends on P, and P depends on the share count, so P is solved rather than divided
-      out. Noteholders take V(P) dollars of the market cap, plus any convertible principal shortfall, and everyone else
-      splits the rest: market cap = P × S + V(P) + shortfall, where S is every non-convertible share. The
-      model finds P by bisection.
-    </p>
-    <p>
-      Convertibles are then back-calculated from settlement in two passes. The first pass solves every
-      year this way, with cash and capex shares carried forward. Each note’s settlement price is read from
-      that pass: the CY2029 price for the 2029 notes, and the CY2030 price for all later notes (a stand-in
-      for maturities after 2030). The conversion shares each note issues at its settlement price, and the
-      shares raised for any convertible principal shortfall, are locked and carried back to every year from{' '}
-      {formatScenarioName(SCENARIO_YEARS[0])}, so earlier years already include all the dilution expected at settlement.
+      Convertibles are back-calculated from settlement in two passes. The first pass solves every year this
+      way, with cash and capex shares carried forward. Each note’s settlement price is read from that pass:
+      the CY2029 price for the 2029 notes, and the CY2030 price for all later notes (a stand-in for maturities
+      after 2030). The conversion shares each note issues at its settlement price, and the shares raised for
+      any convertible principal shortfall, are locked and carried back to every year from{' '}
+      {formatScenarioName(SCENARIO_YEARS[0])}, so earlier years already include all the dilution expected at
+      settlement.
     </p>
     <p>
       The second pass reruns every year with those locked shares, so P is simply market cap divided by
@@ -103,48 +96,41 @@ const DilutionMethod = () => (
       shares.
     </p>
 
-    <div className="calc-steps-section-header calc-steps-section-header-margin">How Nvidia warrants work:</div>
+    <div className="calc-steps-section-header calc-steps-section-header-margin">
+      How Nvidia warrants work:
+    </div>
     <p>
       Nvidia holds warrants for {formatShares(NVIDIA_WARRANTS.totalShares)} shares at a{' '}
       {formatPrice(NVIDIA_WARRANTS.strike)} strike. They are exercised as GPUs are delivered, spread evenly
-      over {formatScenarioName(warrantYears[0])}–{formatScenarioName(warrantYears[warrantYears.length - 1])}:{' '}
+      over {formatScenarioName(warrantYears[0])}–
+      {formatScenarioName(warrantYears[warrantYears.length - 1])}:{' '}
       {formatShares(warrantSharesPerYear)} shares and {formatShares(warrantSharesPerYear)} ×{' '}
       {formatPrice(NVIDIA_WARRANTS.strike)} = {formatValue(warrantSharesPerYear * NVIDIA_WARRANTS.strike)} of
-      cash each year. The cash is added to unrestricted cash in hand that year and is spent before any new
-      shares are issued: on uncovered capex every year, and on convertible principal from CY2029, when the first
-      convertible notes come due. The shares join the count in the year they are exercised and stay in
-      every later year.
+      cash each year. The cash is added to unrestricted cash in hand that year.
     </p>
 
-    <div className="calc-steps-section-header calc-steps-section-header-margin">How dilution for additional unfunded capex is calculated:</div>
+    <div className="calc-steps-section-header calc-steps-section-header-margin">
+      How dilution for additional unfunded capex is calculated:
+    </div>
     <p>
       The CY2026 count starts at {SHARES_OUTSTANDING.toFixed(2)}M shares, plus CEO compensation, minus the
       Citi prepaid forwards. It already includes every convertible note’s dilution, back-calculated from the
       share price when each note comes due.
     </p>
     <p>
-      Each year funds the uncovered portion of the next year’s new data-center and GPU capex, using the DC
-      and GPU percentages above, from cash in hand after any convertible principal paid that year (CY2029 and
-      CY2030 only). CY2026 has{' '}
-      {START_YEAR_REMAINING_MONTHS} of {MONTHS_PER_YEAR} months left, so it funds only{' '}
-      {START_YEAR_REMAINING_MONTHS}/{MONTHS_PER_YEAR} × DC % × CY2027’s new DC capex, plus the same share of
-      GPU capex. CY2030 has no following year. Any capex shortfall is issued as new shares this year at the
-      pre-dilution price (market cap divided by shares including convertibles and warrants, but not this
-      year’s new capex shares). If the year still ends negative after adding net
-      profit, the remaining hole is raised at the average of the previous and current year’s prices, with
-      any price below {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)} (including a negative one) counted as{' '}
-      {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)}. Those shares count from the next year, which starts at $0.
-      {actualDilutionEntries.map(([year, price]) => (
-        <React.Fragment key={year}>
-          {' '}{formatScenarioName(year)} uses IREN’s actual average ATM sale price so far that year,{' '}
-          {formatPrice(price)}, for both capex and negative-cash dilution.
-        </React.Fragment>
-      ))}
-    </p>
-    <p>
-      The same percentages set how each site is financed. That share of
-      the site’s DC and GPU cost is paid with cash in hand or new shares, so it is not borrowed and carries
-      no interest. Only the rest, after customer prepayments, is financed with debt.
+      Each year requires funds {DC_CAPEX_ONLINE_YEAR_PERCENT}% of that year’s data-center capex and{' '}
+      {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% of the next year’s, plus that year’s new GPU capex. This ratio
+      comes from the fact that IREN's development cycle is such that the major site like SW1 come online in
+      Q4 so the expensive components of the DC come in Q3CY (Q1FY) and I model every site in 2028+ to come
+      online Q4. Funding is first taken from cash in hand, prepayments, GPU financing, up to 50% of profits
+      that year if any, and available DC ABF. From {formatScenarioName(DC_ABF_START_YEAR)} onwards, DC ABF
+      covers DC capex up to {DC_ABF_ADVANCE_PERCENT}% of previously accumulated unencumbered DC assets. A
+      site’s DC starts counting as collateral in the same year if it is at least{' '}
+      {DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT}% operational, otherwise the year after. For CY2029+, cash in hand
+      is after any convertible principal paid that year. CY2026 has {START_YEAR_REMAINING_MONTHS} of{' '}
+      {MONTHS_PER_YEAR} months left, so the funding gap uses{' '}
+      {START_YEAR_REMAINING_MONTHS}/{MONTHS_PER_YEAR} of CY2026’s own DC and GPU, plus the{' '}
+      {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% share of CY2027 DC. Capex shortfall is issued as new shares.
     </p>
     <DilutionFlow />
   </div>
@@ -228,6 +214,79 @@ const DilutionPrice = ({ row }) => {
   );
 };
 
+const CapexFunding = ({ row }) => {
+  if (!row || row.year < DILUTION_START_YEAR) return null;
+  const nextYear = String(Number(row.year) + 1);
+  const partialYear = row.capexRemainingMonths < MONTHS_PER_YEAR;
+  const thisDcPart = `${formatScenarioName(row.year)} DC ${formatValue(row.capexThisYearDc)}`;
+  const nextDcPart = row.year === LAST_MODELED_YEAR
+    ? `no ${formatScenarioName(nextYear)} DC`
+    : `${formatScenarioName(nextYear)} DC ${formatValue(row.capexNextYearDc)}`;
+  const gpuPart = `${formatScenarioName(row.year)} GPU ${formatValue(row.capexNewGpuCapex)}`;
+  const availablePart = partialYear
+    ? `${formatValue(row.capexAbfAvailable)} completed by Sept`
+    : `${formatValue(row.capexAbfAvailable)} available at ${DC_ABF_ADVANCE_PERCENT}%`;
+  const unencumbered = `${formatValue(row.capexUnencumberedDc)} start, ${availablePart}, ${formatValue(row.capexAbfUsed)} used`;
+  const raise = row.capexActualRaise;
+  const dilutionValue = raise
+    ? `${formatValue(row.capexFundedByDilution)} (${formatValue(raise.atm)} ATM + ${formatValue(raise.convertibleTotal)} convertibles)`
+    : formatValue(row.capexFundedByDilution);
+  const rows = [
+    ['Unencumbered DC Assets', unencumbered],
+    ['Capex Funded by Prepayment', formatValue(row.capexFundedByPrepayment)],
+    ['Capex Funded by GPU Financing', formatValue(row.capexFundedByGpuFinancing)],
+    ['Capex Funded by DC ABF', formatValue(row.capexFundedByDcAbf)],
+    ['Capex Funded by Unrestricted Cash', formatValue(row.capexFundedByCash)],
+    [`Capex Funded by Profit (${CAPEX_PROFIT_PERCENT}%)`, formatValue(row.capexFundedByProfit)],
+    ['Capex Funded by Dilution', dilutionValue],
+    ['Total New Capex', `${formatValue(row.capexTotalNew)} (${thisDcPart} + ${nextDcPart} + ${gpuPart})`],
+  ];
+  return (
+    <>
+      {rows.map(([label, value]) => (
+        <div key={label} className="input-row">
+          <label>{label}</label>
+          <div className="dilution-price">{value}</div>
+        </div>
+      ))}
+      {row.capexAbfShortfall > 0 && (
+        <div className="input-row">
+          <label>DC ABF cap</label>
+          <div className="dilution-price">
+            DC ABF capped: {formatValue(row.capexAbfDesired)} desired exceeds {formatValue(row.capexAbfAvailable)} available; {formatValue(row.capexAbfShortfall)} paid with extra prepayment, cash, or dilution
+          </div>
+        </div>
+      )}
+    </>
+  );
+};
+
+const CapexOverrides = ({ label, sites }) => (
+  <div className="input-row">
+    <label>{label}</label>
+    <div className="dilution-price">
+      {sites.length > 0
+        ? sites.map((site) => `${site.name}: ${formatPercent(site.percent)}`).join(', ')
+        : 'None'}
+    </div>
+  </div>
+);
+
+const capexNeedTerms = (sites, costKey, overrideKey, modelPercent) => {
+  const list = sites || [];
+  const isOverride = (site) => site[overrideKey] !== null;
+  const modelCapex = list
+    .filter((site) => !isOverride(site))
+    .reduce((sum, site) => sum + site[costKey], 0);
+  const modelTerm = `${formatValue(modelCapex)} × ${modelPercent}%`;
+  const overrideTerms = list
+    .filter((site) => isOverride(site) && site[costKey] > 0)
+    .map((site) => `${formatValue(site[costKey])} × ${formatPercent(site[overrideKey])} (${site.name})`);
+  if (overrideTerms.length === 0) return modelTerm;
+  const terms = modelCapex > 0 ? [modelTerm, ...overrideTerms] : overrideTerms;
+  return terms.length > 1 ? `(${terms.join(' + ')})` : terms[0];
+};
+
 const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear }) => {
   if (!row) return null;
 
@@ -254,8 +313,6 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
   }
 
   const nextYear = String(Number(row.year) + 1);
-  const dcPercent = row.dcCapexUncoveredPercent;
-  const gpuPercent = row.gpuCapexUncoveredPercent;
   const partialYear = row.capexRemainingMonths < MONTHS_PER_YEAR;
   const monthsFactor = partialYear ? ` × ${row.capexRemainingMonths}/${MONTHS_PER_YEAR}` : '';
 
@@ -278,35 +335,81 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
         Available Cash = {formatValue(row.startingCash)} + {formatValue(row.warrantCash)} − {formatValue(row.principalRepaid)}
         {row.principalRaise > 0 ? ` + ${formatValue(row.principalRaise)}` : ''} = {formatValue(row.availableCash)}
       </div>
+      <div>This Year DC Capex ({formatScenarioName(row.year)}, {DC_CAPEX_ONLINE_YEAR_PERCENT}% online-year share):</div>
+      {row.capexDcSites.filter((site) => site.role === 'online').map((site) => (
+        <div key={`online-${site.id}`}>
+          {site.name}: {formatValue(site.newDcCapex)} × {formatPercent(site.sharePercent)}
+          {site.paidPercent > 0 ? ` (${formatPercent(site.paidPercent)} already paid)` : ''}
+          {partialYear ? ` × ${row.capexRemainingMonths}/${MONTHS_PER_YEAR}` : ''}
+          {' = '}{formatValue(partialYear ? site.amountFunding : site.amount)}
+        </div>
+      ))}
+      <div>This Year DC = {formatValue(partialYear
+        ? row.capexDcSites.filter((site) => site.role === 'online').reduce((sum, site) => sum + site.amountFunding, 0)
+        : row.capexThisYearDcNet)}
+      </div>
+      <div>Next Year DC Capex ({formatScenarioName(nextYear)}, {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% year-before share):</div>
       {row.year === LAST_MODELED_YEAR ? (
-        <div>Capex Need: {formatValue(0)} (no CY{nextYear} sites)</div>
+        <div>Next Year DC = {formatValue(0)} (no CY{nextYear} sites)</div>
       ) : (
         <>
-          <div>Next Year New Capex ({formatScenarioName(nextYear)}):</div>
-          {row.capexNeedSites.map((site) => (
-            <div key={site.id}>
-              {site.name}: DC {formatValue(site.newDcCapex)}, GPU {formatValue(site.newGpuCapex)}
+          {row.capexDcSites.filter((site) => site.role === 'yearBefore').map((site) => (
+            <div key={`before-${site.id}`}>
+              {site.name}: {formatValue(site.newDcCapex)} × {formatPercent(site.sharePercent)}
+              {site.paidPercent > 0 ? ` (${formatPercent(site.paidPercent)} already paid)` : ''}
+              {' = '}{formatValue(site.amount)}
             </div>
           ))}
-          <div>New DC Capex = {formatValue(row.capexNewDcCapex)}</div>
-          <div>New GPU Capex = {formatValue(row.capexNewGpuCapex)}</div>
-          {partialYear && (
-            <div>
-              {formatScenarioName(row.year)} Months Remaining: {row.capexRemainingMonths} of {MONTHS_PER_YEAR}
-            </div>
-          )}
-          <div>
-            DC Capex Need = {formatValue(row.capexNewDcCapex)} × {dcPercent}%{monthsFactor} = {formatValue(row.capexDcNeed)}
-          </div>
-          <div>
-            GPU Capex Need = {formatValue(row.capexNewGpuCapex)} × {gpuPercent}%{monthsFactor} = {formatValue(row.capexGpuNeed)}
-          </div>
-          <div>
-            Capex Need = {formatValue(row.capexDcNeed)} + {formatValue(row.capexGpuNeed)} = {formatValue(row.capexNeed)}
-          </div>
+          <div>Next Year DC = {formatValue(row.capexNextYearDcNet)}</div>
         </>
       )}
-      <div>Capex Funding Gap = {formatValue(row.capexGap)}</div>
+      <div>
+        Uncovered DC Capex = {formatValue(row.capexDcNeed)}
+      </div>
+      <div>Unencumbered DC Assets:</div>
+      {(row.capexEligibleDcSites || []).map((site) => (
+        <div key={`elig-${site.id}`}>
+          {site.name}: {formatValue(site.dcCost)}
+          {site.reason === 'sameYear'
+            ? ` (${formatPercent(site.operationalPercent)} operational)`
+            : ` (online ${formatScenarioName(String(Number(row.year) - 1))})`}
+        </div>
+      ))}
+      <div>
+        Unencumbered DC = {formatValue(row.capexUnencumberedDc)}; ABF available = {formatValue(row.capexUnencumberedDc)} × {DC_ABF_ADVANCE_PERCENT}%{String(row.year) < DC_ABF_START_YEAR ? ` (no ABF before ${formatScenarioName(DC_ABF_START_YEAR)})` : ''} = {formatValue(row.capexAbfAvailable)}
+      </div>
+      <div>
+        DC ABF desired = {formatValue(row.capexAbfDesired)}; used = {formatValue(row.capexAbfUsed)}; shortfall = {formatValue(row.capexAbfShortfall)}
+      </div>
+      <div>This Year New GPU Capex ({formatScenarioName(row.year)}):</div>
+      {row.capexGpuSites.map((site) => (
+        <div key={site.id}>
+          {site.name}: GPU {formatValue(site.newGpuCapex)}
+        </div>
+      ))}
+      <div>New GPU Capex = {formatValue(row.capexNewGpuCapex)}</div>
+      {partialYear && (
+        <div>
+          {formatScenarioName(row.year)} Months Remaining: {row.capexRemainingMonths} of {MONTHS_PER_YEAR} (funding gap uses December; breakdown is full year)
+        </div>
+      )}
+      <div>
+        GPU Capex Need = {capexNeedTerms(row.capexGpuSites, 'newGpuCapex', 'gpuCapexOverridePercent', row.gpuCapexUncoveredPercent)}{monthsFactor} = {formatValue(row.capexGpuNeed)}
+      </div>
+      <div>
+        Extra Prepayment after GPUs = {formatValue(partialYear ? row.capexFundingExtraUsed : row.capexExtraPrepayment)}; used = {formatValue(row.capexFundingExtraUsed)}
+      </div>
+      <div>
+        Capex Need = {formatValue(row.capexDcNeed)} + {formatValue(row.capexFundingAbfShortfall)} + {formatValue(row.capexGpuNeed)} − {formatValue(row.capexFundingExtraUsed)} = {formatValue(row.capexNeed)}
+      </div>
+      <div>
+        Profit for Capex = max({formatValue(row.netProfit)}, 0) × {CAPEX_PROFIT_PERCENT}% ={' '}
+        {formatValue(row.capexProfitAvailable)}; used = {formatValue(row.capexProfitUsed)}
+      </div>
+      <div>
+        Capex Funding Gap = max(0, {formatValue(row.capexNeed)} − {formatValue(Math.max(row.availableCash, 0))} −{' '}
+        {formatValue(row.capexProfitUsed)}) = {formatValue(row.capexGap)}
+      </div>
       <div>Pre-dilution Price = {formatPrice(row.preDilutionPrice)}</div>
       {row.actualDilutionPrice > 0 && (
         <div>Actual {formatScenarioName(row.year)} ATM Average Price = {formatPrice(row.actualDilutionPrice)} (used for capex and negative-cash dilution)</div>
@@ -369,6 +472,8 @@ function ShareParams({
   onDcCapexUncoveredPercentChange,
   gpuCapexUncoveredPercent,
   onGpuCapexUncoveredPercentChange,
+  dcCapexOverrides = [],
+  gpuCapexOverrides = [],
   directShares,
   onDirectSharesChange,
   fullyDilutedShares,
@@ -462,7 +567,10 @@ function ShareParams({
               />
             </div>
           </div>
+          <CapexOverrides label="DC Capex Not Covered % - Site Overrides" sites={dcCapexOverrides} />
+          <CapexOverrides label="GPU Capex Not Covered % - Site Overrides" sites={gpuCapexOverrides} />
           {isYearScenario && <DilutionPrice row={dilutionRow} />}
+          {isYearScenario && <CapexFunding row={dilutionRow} />}
           {isYearScenario ? (
             <DilutionSteps
               row={dilutionRow}

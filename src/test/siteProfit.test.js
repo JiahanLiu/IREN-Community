@@ -62,7 +62,7 @@ const hyperscalerSite = {
     totalHardwareCost: 100,
     dcCostPerMW: 0,
     dcLifetime: 20,
-    prepaymentPercent: 0,
+    prepaymentRevenuePercent: 0,
     interestRate: 0,
     debtYears: 5,
     residualValue: 0,
@@ -96,12 +96,12 @@ describe('site profit by type', () => {
     const withInterest = { ...irenCloudSite.data, interestRate: 10 };
     const noPrepay = calculateSiteNetProfit({ ...irenCloudSite, data: withInterest }, { b300: 1000 }, {});
     const prepaid = calculateSiteNetProfit(
-      { ...irenCloudSite, data: { ...withInterest, prepaymentPercent: 1 } },
+      { ...irenCloudSite, data: { ...withInterest, prepaymentRevenuePercent: 1 } },
       { b300: 1000 },
       {},
     );
 
-    expect(prepaid.steps).toContain('Prepayment: $100.00M × 1% = $1.00M');
+    expect(prepaid.steps).toContain('Prepayment (% of Revenue): $100.00M × 1% = $1.00M');
     expect(prepaid.steps).toContain('GPU Debt: $1.00M - $1.00M = $0.00M');
     expect(prepaid.netProfit).toBeGreaterThan(noPrepay.netProfit);
     expect(prepaid.netProfit).toBeCloseTo(99.8);
@@ -130,13 +130,14 @@ describe('site profit by type', () => {
     const result = calculateSiteNetProfit(
       {
         ...irenCloudSite,
-        data: { ...irenCloudSite.data, interestRate: 10, retrofitCapexPerMW: 1, prepaymentPercent: 2 },
+        data: { ...irenCloudSite.data, interestRate: 10, retrofitCapexPerMW: 1, prepaymentRevenuePercent: 2 },
       },
       { b300: 1000 },
       {},
     );
 
-    expect(result.steps).toContain('Prepayment: $100.00M × 2% = $2.00M');
+    expect(result.steps).toContain('Prepayment (% of Revenue): $100.00M × 2% = $2.00M');
+    expect(result.prepaymentExcess).toBeCloseTo(1);
     expect(result.steps).toContain('GPU Debt: $1.00M - $2.00M = $0.00M');
     expect(result.steps).toContain('DC Debt: $10.00M');
     expect(result.steps).toContain('Initial Debt: $0.00M + $10.00M = $10.00M');
@@ -214,6 +215,42 @@ describe('site profit by type', () => {
   });
 });
 
+describe('prepayment basis', () => {
+  it('prepays a percent of GPU cost when the basis is GPU', () => {
+    const result = calculateSiteNetProfit(
+      {
+        ...hyperscalerSite,
+        data: {
+          ...hyperscalerSite.data,
+          prepaymentMode: 'gpu',
+          prepaymentGpuPercent: 40,
+          interestRate: 10,
+        },
+      },
+      {},
+      {},
+    );
+
+    expect(result.steps).toContain('Prepayment (% of GPU Cost): $100.00M × 40% = $40.00M');
+    expect(result.gpuPrepaymentFunded).toBeCloseTo(40);
+    expect(result.prepaymentExcess).toBeCloseTo(0);
+    expect(result.gpuDebt).toBeCloseTo(60);
+  });
+
+  it('treats all Colocation prepayment as excess because there is no GPU cost', () => {
+    const result = calculateSiteNetProfit(
+      { ...colocationSite, data: { ...colocationSite.data, prepaymentRevenuePercent: 10 } },
+      {},
+      {},
+    );
+
+    expect(result.steps).toContain('Prepayment (% of Revenue): $200.00M × 10% = $20.00M');
+    expect(result.gpuPrepaymentFunded).toBe(0);
+    expect(result.prepaymentExcess).toBeCloseTo(20);
+    expect(result.netProfit).toBeCloseTo(100);
+  });
+});
+
 describe('capex not covered by financing or prepayments', () => {
   const totalInterest = (result) => Number(
     result.steps.find((step) => step.startsWith('Total Interest:')).match(/^Total Interest: \$([0-9.]+)M/)[1]
@@ -239,7 +276,7 @@ describe('capex not covered by financing or prepayments', () => {
   });
 
   it('applies the GPU share before the prepayment and floors GPU debt at zero', () => {
-    const data = { ...hyperscalerSite.data, interestRate: 10, prepaymentPercent: 15 };
+    const data = { ...hyperscalerSite.data, interestRate: 10, prepaymentRevenuePercent: 15 };
     const result = calculateSiteNetProfit(
       { ...hyperscalerSite, data },
       {},
@@ -248,6 +285,10 @@ describe('capex not covered by financing or prepayments', () => {
     );
 
     expect(result.steps).toContain('GPU Debt: $100.00M - $40.00M - $75.00M = $0.00M');
+    expect(result.gpuPrepaymentFunded).toBeCloseTo(60);
+    expect(result.prepaymentExcess).toBeCloseTo(15);
+    expect(result.gpuDebt).toBeCloseTo(0);
+    expect(result.dcDebt).toBeCloseTo(0);
   });
 
   it('removes the cash-funded share of IREN Cloud DC and financed GPU cost from debt', () => {
@@ -264,9 +305,65 @@ describe('capex not covered by financing or prepayments', () => {
     expect(result.steps).toContain('DC Debt: $10.00M - $2.00M = $8.00M');
   });
 
+  it('uses a site GPU Capex % override instead of the model GPU Capex %', () => {
+    const data = { ...hyperscalerSite.data, interestRate: 10, prepaymentRevenuePercent: 5, gpuCapexUncoveredPercent: 25 };
+    const result = calculateSiteNetProfit(
+      { ...hyperscalerSite, data },
+      {},
+      {},
+      { gpuCapexUncoveredPercent: 50 },
+    );
+
+    expect(result.steps).toContain('GPU Cash/Dilution Funded (Site Override): $100.00M × 25% = $25.00M');
+    expect(result.steps).toContain('GPU Debt: $100.00M - $25.00M - $25.00M = $50.00M');
+  });
+
+  it('treats a 0% site override as fully financed and a blank override as the model GPU Capex %', () => {
+    const data = { ...irenCloudSite.data, interestRate: 10 };
+    const zero = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...data, gpuCapexUncoveredPercent: 0 } },
+      { b300: 100000 },
+      {},
+      { gpuCapexUncoveredPercent: 40 },
+    );
+    const blank = calculateSiteNetProfit(
+      { ...irenCloudSite, data: { ...data, gpuCapexUncoveredPercent: '' } },
+      { b300: 100000 },
+      {},
+      { gpuCapexUncoveredPercent: 40 },
+    );
+
+    expect(zero.steps).toContain('GPU Debt: $100.00M - $0.00M = $100.00M');
+    expect(blank.steps).toContain('GPU Cash/Dilution Funded: $100.00M × 40% = $40.00M');
+    expect(blank.steps).toContain('GPU Debt: $100.00M - $40.00M - $0.00M = $60.00M');
+  });
+
+  it('uses a site DC Capex % override instead of the model DC Capex %', () => {
+    const data = { ...hyperscalerSite.data, interestRate: 10, dcCostPerMW: 2, dcCapexUncoveredPercent: 50 };
+    const result = calculateSiteNetProfit(
+      { ...hyperscalerSite, data },
+      {},
+      {},
+      { dcCapexUncoveredPercent: 20 },
+    );
+
+    expect(result.steps).toContain('DC Cash/Dilution Funded (Site Override): $20.00M × 50% = $10.00M');
+    expect(result.steps).toContain('DC Debt: $20.00M - $10.00M = $10.00M');
+  });
+
   it('does not change colocation profit', () => {
     const funded = calculateSiteNetProfit(colocationSite, {}, {}, { dcCapexUncoveredPercent: 100 });
     expect(funded.netProfit).toBeCloseTo(calculateSiteNetProfit(colocationSite, {}, {}).netProfit);
+  });
+
+  it('does not change colocation profit when a site DC Capex % override is set', () => {
+    const overridden = calculateSiteNetProfit(
+      { ...colocationSite, data: { ...colocationSite.data, dcCapexUncoveredPercent: 100 } },
+      {},
+      {},
+      { dcCapexUncoveredPercent: 30 },
+    );
+    expect(overridden.netProfit).toBeCloseTo(calculateSiteNetProfit(colocationSite, {}, {}).netProfit);
   });
 });
 
@@ -300,6 +397,10 @@ describe('operational percent', () => {
       paybackPeriod: 0,
       dcCost: 0,
       gpuCost: 0,
+      gpuPrepaymentFunded: 0,
+      gpuDebt: 0,
+      dcDebt: 0,
+      prepaymentExcess: 0,
     });
   });
 });
