@@ -13,7 +13,7 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$88.41');
+    expect(sharePrice).toHaveTextContent('$85.29');
 
     const shareParams = modelParams();
     expect(within(shareParams).getByText(/Fully Diluted Shares = 424\.4M \+ 18\.2M CEO − 14\.5M Forwards/)).toBeInTheDocument();
@@ -45,7 +45,7 @@ describe('negative EPS note', () => {
     expect(shareItem).toHaveTextContent('(negative reflects negative EPS)');
     expect(marketCapItem).toHaveTextContent('(negative reflects negative EPS)');
     const marketCapValue = marketCapItem.querySelector('.result-value');
-    expect(marketCapValue).toHaveTextContent('$-4.08B');
+    expect(marketCapValue).toHaveTextContent('$-3.94B');
     expect(marketCapValue).not.toHaveTextContent('M');
   });
 });
@@ -121,7 +121,7 @@ describe('live edits', () => {
     const calcSteps = document.querySelector('.calc-steps');
     expect(calcSteps).not.toHaveTextContent('Prince George - Air Cooled: $500M');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$88.41');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$85.29');
   });
 });
 
@@ -181,7 +181,7 @@ describe('uncovered capex percents', () => {
 describe('dilution price', () => {
   it('shows the average of last year and this year prices, each floored at $1, and the shares diluted below the capex percents', () => {
     const { byYear } = calculateDefaultYearlyValuations();
-    const average = (Math.max(byYear['2026'].sharePrice, 1) + Math.max(byYear['2027'].sharePrice, 1)) / 2;
+    const average = (Math.max(byYear['2026'].actualDilutionPrice, 1) + Math.max(byYear['2027'].sharePrice, 1)) / 2;
     const issued = (year) => (
       byYear[year].capexShares + byYear[year].negativeCashSharesIssued + byYear[year].principalShares
     );

@@ -12,7 +12,7 @@ import {
   DEFAULT_STARTING_CASH,
   DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
-  NEGATIVE_CASH_PRICE_FLOOR,
+  DILUTION_PRICE_FLOOR,
   NVIDIA_WARRANTS,
   PREPAID_FORWARD_SHARES,
   SHARES_OUTSTANDING,
@@ -86,9 +86,29 @@ export const getWarrantForYear = (year, warrants = NVIDIA_WARRANTS) => {
   return { shares, cash: shares * (warrants.strike || 0) };
 };
 
-export const getNegativeCashPrice = (priorPrice, price) => (
-  Math.max(priorPrice, NEGATIVE_CASH_PRICE_FLOOR) + Math.max(price, NEGATIVE_CASH_PRICE_FLOOR)
+export const getAverageDilutionPrice = (priorPrice, price) => (
+  Math.max(priorPrice, DILUTION_PRICE_FLOOR) + Math.max(price, DILUTION_PRICE_FLOOR)
 ) / 2;
+
+export const solveCapexDilution = ({ startPrice, capexGap, upperPrice, priceAfter }) => {
+  if (!(capexGap > 0) || !(upperPrice > 0)) {
+    return { sharePrice: priceAfter(0), capexPrice: 0, capexShares: 0 };
+  }
+
+  let lo = 0;
+  let hi = upperPrice;
+  for (let i = 0; i < BISECTION_ITERS; i++) {
+    const mid = (lo + hi) / 2;
+    const capexPrice = getAverageDilutionPrice(startPrice, mid);
+    const actual = priceAfter(capexGap / capexPrice);
+    if (actual - mid >= 0) lo = mid;
+    else hi = mid;
+  }
+
+  const sharePrice = (lo + hi) / 2;
+  const capexPrice = getAverageDilutionPrice(startPrice, sharePrice);
+  return { sharePrice, capexPrice, capexShares: capexGap / capexPrice };
+};
 
 export const getActualDilutionPrice = (year) => ACTUAL_DILUTION_PRICES[String(year)] || 0;
 
@@ -439,6 +459,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
   let priorPrincipalShares = 0;
   let priorNegShares = 0;
   let priorSharePrice = 0;
+  let priorStartPrice = 0;
   let priorNetBase = null;
   let cumulativeWarrantShares = 0;
   let encumberedDc = 0;
@@ -492,6 +513,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         cumulativeCapexShares: 0,
         endingCash: 0,
         priorSharePrice: 0,
+        startPrice: 0,
         dilutionPrice: 0,
         negativeCashPrice: 0,
         negativeCashSharesIssued: 0,
@@ -513,6 +535,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         valuation: attachValuation(input, fullyDilutedShares, sharePrice),
       };
       priorSharePrice = sharePrice;
+      priorStartPrice = getActualDilutionPrice(year) || sharePrice;
       return;
     }
 
@@ -572,6 +595,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       : displayNeed - capexFundedByCash - capexFundedByProfit;
     const actualDilutionPrice = getActualDilutionPrice(year);
 
+    const startPrice = priorStartPrice;
     let convertibleShares = 0;
     let convertiblePremiumShares = 0;
     let convertiblePrincipalShares = 0;
@@ -587,8 +611,19 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       const equityValue = input.marketCap - principalRaise;
       const solvedPre = solveSharePrice(equityValue, otherShares, notes);
       preDilutionPrice = solvedPre.sharePrice;
-      capexPrice = actualDilutionPrice || preDilutionPrice;
-      if (capexPrice > 0) capexShares = capexGap / capexPrice;
+      if (actualDilutionPrice) {
+        capexPrice = actualDilutionPrice;
+        if (capexPrice > 0) capexShares = capexGap / capexPrice;
+      } else {
+        const solved = solveCapexDilution({
+          startPrice,
+          capexGap,
+          upperPrice: preDilutionPrice,
+          priceAfter: (shares) => solveSharePrice(equityValue, otherShares + shares, notes).sharePrice,
+        });
+        capexPrice = solved.capexPrice;
+        capexShares = solved.capexShares;
+      }
       const solvedFinal = solveSharePrice(equityValue, otherShares + capexShares, notes);
       sharePrice = solvedFinal.sharePrice;
       principalShares = sharePrice > 0 ? principalRaise / sharePrice : 0;
@@ -606,15 +641,29 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       principalShares = settlement?.shares || 0;
       const sharesWithConverts = otherShares + convertibleShares;
       preDilutionPrice = sharesWithConverts > 0 ? input.marketCap / sharesWithConverts : 0;
-      capexPrice = actualDilutionPrice || preDilutionPrice;
-      if (capexPrice > 0) capexShares = capexGap / capexPrice;
+      if (actualDilutionPrice) {
+        capexPrice = actualDilutionPrice;
+        if (capexPrice > 0) capexShares = capexGap / capexPrice;
+      } else {
+        const solved = solveCapexDilution({
+          startPrice,
+          capexGap,
+          upperPrice: preDilutionPrice,
+          priceAfter: (shares) => {
+            const total = sharesWithConverts + shares;
+            return total > 0 ? input.marketCap / total : 0;
+          },
+        });
+        capexPrice = solved.capexPrice;
+        capexShares = solved.capexShares;
+      }
       fullyDilutedShares = sharesWithConverts + capexShares;
       sharePrice = fullyDilutedShares > 0 ? input.marketCap / fullyDilutedShares : 0;
     }
 
     const capexProceeds = capexPrice > 0 ? capexGap : 0;
     const endingCash = availableCash + capexProceeds - capexNeed + (input.netProfit || 0);
-    const dilutionPrice = actualDilutionPrice || getNegativeCashPrice(priorSharePrice, sharePrice);
+    const dilutionPrice = actualDilutionPrice || getAverageDilutionPrice(startPrice, sharePrice);
 
     let negativeCashSharesIssued = 0;
     let negativeCashPrice = 0;
@@ -687,6 +736,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       cumulativeCapexShares: priorCapexShares + capexShares,
       endingCash,
       priorSharePrice,
+      startPrice,
       dilutionPrice,
       negativeCashPrice,
       negativeCashSharesIssued,
@@ -713,6 +763,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
     priorPrincipalShares += principalShares;
     priorNegShares += negativeCashSharesIssued;
     priorSharePrice = sharePrice;
+    priorStartPrice = actualDilutionPrice || sharePrice;
   });
 
   return byYear;

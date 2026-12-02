@@ -13,8 +13,9 @@ export const DC_ABF_ADVANCE_PERCENT = 70;
 export const DC_ABF_SAME_YEAR_OPERATIONAL_PERCENT = 50;
 // Share of a year's positive net profit that can pay that year's capex before shares are issued.
 export const CAPEX_PROFIT_PERCENT = 50;
-// $/share. A price below this, including a negative one, counts as this in the negative-cash raise average.
-export const NEGATIVE_CASH_PRICE_FLOOR = 1;
+// $/share. A price below this, including a negative one, counts as this in the
+// average of last year's and this year's price used for capex and negative-cash raises.
+export const DILUTION_PRICE_FLOOR = 1;
 // $/share. Replaces the modeled dilution price for capex and negative-cash shares in these years.
 // CY2026: average gross ATM price through Oct 30, 2026: $380.022M (Jan–Mar) + $2,112.035M (Apr–Jun)
 // + ~$548M (Jul–Sep) + ~$630M (Oct) for 76,806,302 shares.

@@ -10,10 +10,10 @@ export const CEO_COMPENSATION_SHARES = 18.2;
 export const DEFAULT_SCENARIO_PARAMS = {
   '2025': { peRatio: 25, sgaExpense:  138, taxLossShieldPercent: 80 },
   '2026': { peRatio: 25, sgaExpense:  600, taxLossShieldPercent: 80 },
-  '2027': { peRatio: 25, sgaExpense:  800, taxLossShieldPercent: 80 },
-  '2028': { peRatio: 18, sgaExpense: 1000, taxLossShieldPercent:  5 },
-  '2029': { peRatio: 14, sgaExpense: 1100, taxLossShieldPercent:  0 },
-  '2030': { peRatio: 12, sgaExpense: 1200, taxLossShieldPercent:  0 },
+  '2027': { peRatio: 25, sgaExpense:  900, taxLossShieldPercent: 80 },
+  '2028': { peRatio: 18, sgaExpense: 1200, taxLossShieldPercent:  5 },
+  '2029': { peRatio: 14, sgaExpense: 1600, taxLossShieldPercent:  0 },
+  '2030': { peRatio: 12, sgaExpense: 2500, taxLossShieldPercent:  0 },
 };
 
 export const BTC_REVENUE_BY_SCENARIO = { '2025': 756.81, '2026': 219 }; // $M

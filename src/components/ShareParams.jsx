@@ -8,7 +8,7 @@ import {
   DC_CAPEX_ONLINE_YEAR_PERCENT,
   DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
-  NEGATIVE_CASH_PRICE_FLOOR,
+  DILUTION_PRICE_FLOOR,
   NVIDIA_WARRANTS,
   SHARES_OUTSTANDING,
   START_YEAR_REMAINING_MONTHS,
@@ -48,7 +48,7 @@ const DilutionFlow = () => (
     className="dilution-flow"
     viewBox="0 0 922 168"
     role="img"
-    aria-label="Dilution cash and share flow: cash in hand plus extra prepayment funds uncovered capex after DC ABF, a gap issues shares this year, and negative ending cash issues shares the next year"
+    aria-label="Dilution cash and share flow: cash in hand plus extra prepayment funds uncovered capex after DC ABF, a gap issues shares at the average of last year's and this year's price, and negative ending cash issues shares the next year"
   >
     <defs>
       <marker id="dilution-arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
@@ -64,7 +64,7 @@ const DilutionFlow = () => (
     <FlowBox x={560} y={44} width={160} height={80} lines={['Look at remaining', 'balance']} />
     <FlowArrow x1={720} y1={70} x2={742} y2={44} />
     <FlowArrow x1={720} y1={98} x2={742} y2={124} />
-    <FlowBox x={744} y={4} width={170} height={72} lines={['Issue share price at', 'average price between', 'start and end of year']} />
+    <FlowBox x={744} y={4} width={170} height={72} lines={['Issue shares at avg of', "last year's and", "this year's price"]} />
     <FlowBox x={744} y={92} width={170} height={72} lines={['Leftover cash added', 'cash in hand']} />
   </svg>
 );
@@ -130,7 +130,11 @@ const DilutionMethod = () => (
       is after any convertible principal paid that year. CY2026 has {START_YEAR_REMAINING_MONTHS} of{' '}
       {MONTHS_PER_YEAR} months left, so the funding gap uses{' '}
       {START_YEAR_REMAINING_MONTHS}/{MONTHS_PER_YEAR} of CY2026’s own DC and GPU, plus the{' '}
-      {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% share of CY2027 DC. Capex shortfall is issued as new shares.
+      {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% share of CY2027 DC. Capex shortfall is issued as new shares at
+      the average of last year’s price and this year’s final share price, each floored at ${DILUTION_PRICE_FLOOR}.
+      Last year’s price is the prior year’s actual ATM average when one exists (CY2026), otherwise the prior
+      year’s modeled share price. This year’s price is the final price after the new shares. Negative-cash
+      raises use the same price.
     </p>
     <DilutionFlow />
   </div>
@@ -313,6 +317,10 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
   }
 
   const nextYear = String(Number(row.year) + 1);
+  const priorYear = String(Number(row.year) - 1);
+  const startLabel = (ACTUAL_DILUTION_PRICES[priorYear] || 0) > 0
+    ? `${formatScenarioName(priorYear)} actual ATM`
+    : `${formatScenarioName(priorYear)} modeled`;
   const partialYear = row.capexRemainingMonths < MONTHS_PER_YEAR;
   const monthsFactor = partialYear ? ` × ${row.capexRemainingMonths}/${MONTHS_PER_YEAR}` : '';
 
@@ -414,17 +422,17 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
       {row.actualDilutionPrice > 0 && (
         <div>Actual {formatScenarioName(row.year)} ATM Average Price = {formatPrice(row.actualDilutionPrice)} (used for capex and negative-cash dilution)</div>
       )}
+      {!(row.actualDilutionPrice > 0) && (
+        <div>
+          Dilution Price = (max({formatPrice(row.startPrice)} {startLabel}, {formatPrice(DILUTION_PRICE_FLOOR)}) + max({formatPrice(row.sharePrice)}, {formatPrice(DILUTION_PRICE_FLOOR)})) / 2 = {formatPrice(row.dilutionPrice)}
+        </div>
+      )}
       <div>
         Capex Dilution Shares = {formatValue(row.capexGap)} / {formatPrice(row.capexPrice)} = {formatShares(row.capexShares)}
       </div>
       <div>
         Ending Unrestricted Cash = {formatValue(row.availableCash)} + {formatValue(row.capexPrice > 0 ? row.capexGap : 0)} − {formatValue(row.capexNeed)} + {formatValue(row.netProfit)} = {formatValue(row.endingCash)}
       </div>
-      {row.negativeCashPrice > 0 && row.actualDilutionPrice === 0 && (
-        <div>
-          Negative-cash Dilution Price = (max({formatPrice(row.priorSharePrice)}, {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)}) + max({formatPrice(row.sharePrice)}, {formatPrice(NEGATIVE_CASH_PRICE_FLOOR)})) / 2 = {formatPrice(row.negativeCashPrice)}
-        </div>
-      )}
       {row.negativeCashSharesIssued > 0 && (
         <div>
           Negative-cash Dilution = {formatValue(-row.endingCash)} / {formatPrice(row.negativeCashPrice)} = {formatShares(row.negativeCashSharesIssued)}, counted from {formatScenarioName(nextYear)}
