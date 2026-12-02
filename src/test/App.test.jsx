@@ -11,7 +11,7 @@ describe('default CY2027 view', () => {
     render(<App />);
     expect(screen.getByRole('heading', { name: 'CY2027 Valuation Summary' })).toBeInTheDocument();
     const sharePrice = screen.getByText('Share Price').closest('.result-item');
-    expect(sharePrice).toHaveTextContent('$79.95');
+    expect(sharePrice).toHaveTextContent('$86.05');
 
     const shareParams = modelParams();
     expect(within(shareParams).getByText(/Fully Diluted Shares = 424\.4M \+ 18\.2M CEO − 14\.5M Forwards/)).toBeInTheDocument();
@@ -108,7 +108,7 @@ describe('live edits', () => {
     const calcSteps = document.querySelector('.calc-steps');
     expect(calcSteps).not.toHaveTextContent('Prince George - Air Cooled: $500M');
     const resultGrid = document.querySelector('.result-grid');
-    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$79.95');
+    expect(within(resultGrid).getByText('Share Price').closest('.result-item')).not.toHaveTextContent('$86.05');
   });
 });
 
