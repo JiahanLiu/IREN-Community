@@ -5,8 +5,10 @@ export const DILUTION_START_YEAR = '2026';
 // Only December is left in CY2026, so it funds that share of next year's uncovered capex.
 export const START_YEAR_REMAINING_MONTHS = 1;
 export const LAST_MODELED_YEAR = '2030';
-export const DEFAULT_DC_CAPEX_UNCOVERED_PERCENT = 20;
+export const DEFAULT_DC_CAPEX_UNCOVERED_PERCENT = 30;
 export const DEFAULT_GPU_CAPEX_UNCOVERED_PERCENT = 0;
+// $/share. A price below this, including a negative one, counts as this in the negative-cash raise average.
+export const NEGATIVE_CASH_PRICE_FLOOR = 1;
 
 export const NVIDIA_WARRANTS = {
   totalShares: 30,

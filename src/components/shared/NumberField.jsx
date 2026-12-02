@@ -10,6 +10,7 @@ function NumberField({
   step,
   disabled,
   ariaLabel,
+  className = 'input-row',
 }) {
   const commit = (raw) => {
     const parsed = parseFloat(raw);
@@ -17,7 +18,7 @@ function NumberField({
   };
 
   return (
-    <div className="input-row">
+    <div className={className}>
       <label>{label}</label>
       <input
         type="number"

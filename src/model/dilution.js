@@ -5,6 +5,7 @@ import {
   DEFAULT_STARTING_CASH,
   DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
+  NEGATIVE_CASH_PRICE_FLOOR,
   NVIDIA_WARRANTS,
   PREPAID_FORWARD_SHARES,
   SHARES_OUTSTANDING,
@@ -76,6 +77,10 @@ export const getWarrantForYear = (year, warrants = NVIDIA_WARRANTS) => {
   const shares = (warrants.totalShares || 0) / warrants.years.length;
   return { shares, cash: shares * (warrants.strike || 0) };
 };
+
+export const getNegativeCashPrice = (priorPrice, price) => (
+  Math.max(priorPrice, NEGATIVE_CASH_PRICE_FLOOR) + Math.max(price, NEGATIVE_CASH_PRICE_FLOOR)
+) / 2;
 
 export const getSettlementYear = (note, lastYear = LAST_MODELED_YEAR) => (
   String(note.maturityYear) <= lastYear ? String(note.maturityYear) : lastYear
@@ -205,6 +210,13 @@ const emptyRowCapex = {
   capexNeedSites: [],
 };
 
+const getLockedConvertibles = (convertibleMode, principalSettlements) => {
+  const convertibleBreakdown = convertibleMode.convertibles || [];
+  const convertiblePremiumShares = convertibleBreakdown.reduce((sum, entry) => sum + (entry.shares || 0), 0);
+  const convertiblePrincipalShares = principalSettlements.reduce((sum, entry) => sum + (entry.shares || 0), 0);
+  return { convertibleBreakdown, convertiblePremiumShares, convertiblePrincipalShares };
+};
+
 const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPercents = {}) => {
   const isSolve = convertibleMode.mode === 'solve';
   const notes = convertibleMode.notes || CONVERTIBLE_NOTES;
@@ -215,16 +227,36 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
   let priorPrincipalShares = 0;
   let priorNegShares = 0;
   let priorSharePrice = 0;
+  let priorNetBase = null;
   let cumulativeWarrantShares = 0;
 
   years.forEach((year, index) => {
     const input = yearInputs[year] || { marketCap: 0, netProfit: 0, valuation: {} };
     const { baseShares, ceoShares, forwardShares } = getBaseShares(year);
     const netBase = baseShares + ceoShares - forwardShares;
+    const baseShareIncrease = priorNetBase === null ? 0 : netBase - priorNetBase;
+    priorNetBase = netBase;
 
     if (String(year) < DILUTION_START_YEAR) {
-      const fullyDilutedShares = netBase;
-      const sharePrice = fullyDilutedShares > 0 ? input.marketCap / fullyDilutedShares : 0;
+      let convertibleBreakdown;
+      let convertiblePremiumShares;
+      let convertiblePrincipalShares = 0;
+      let fullyDilutedShares;
+      let sharePrice;
+      if (isSolve) {
+        const solved = solveSharePrice(input.marketCap, netBase, notes);
+        sharePrice = solved.sharePrice;
+        convertiblePremiumShares = solved.convertibleShares;
+        convertibleBreakdown = getConvertibleShares(sharePrice, notes).breakdown;
+        fullyDilutedShares = solved.fullyDilutedShares;
+      } else {
+        ({ convertibleBreakdown, convertiblePremiumShares, convertiblePrincipalShares } = getLockedConvertibles(
+          convertibleMode,
+          principalSettlements,
+        ));
+        fullyDilutedShares = netBase + convertiblePremiumShares + convertiblePrincipalShares;
+        sharePrice = fullyDilutedShares > 0 ? input.marketCap / fullyDilutedShares : 0;
+      }
       byYear[year] = {
         year,
         startingCash: 0,
@@ -244,16 +276,19 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         capexShares: 0,
         cumulativeCapexShares: 0,
         endingCash: 0,
+        priorSharePrice: 0,
+        negativeCashPrice: 0,
         negativeCashSharesIssued: 0,
         negativeCashSharesCounted: 0,
-        convertibleShares: 0,
-        convertiblePremiumShares: 0,
-        convertiblePrincipalShares: 0,
-        convertibleBreakdown: [],
+        convertibleShares: convertiblePremiumShares + convertiblePrincipalShares,
+        convertiblePremiumShares,
+        convertiblePrincipalShares,
+        convertibleBreakdown,
         baseShares,
         ceoShares,
         forwardShares,
         netBase,
+        baseShareIncrease,
         fullyDilutedShares,
         sharePrice,
         netProfit: input.netProfit || 0,
@@ -307,9 +342,10 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       convertibleBreakdown = getConvertibleShares(sharePrice, notes).breakdown;
       fullyDilutedShares = otherShares + capexShares + convertibleShares + principalShares;
     } else {
-      convertibleBreakdown = convertibleMode.convertibles || [];
-      convertiblePremiumShares = convertibleBreakdown.reduce((sum, entry) => sum + (entry.shares || 0), 0);
-      convertiblePrincipalShares = principalSettlements.reduce((sum, entry) => sum + (entry.shares || 0), 0);
+      ({ convertibleBreakdown, convertiblePremiumShares, convertiblePrincipalShares } = getLockedConvertibles(
+        convertibleMode,
+        principalSettlements,
+      ));
       convertibleShares = convertiblePremiumShares + convertiblePrincipalShares;
       principalShares = settlement?.shares || 0;
       const sharesWithConverts = otherShares + convertibleShares;
@@ -323,16 +359,17 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
     const endingCash = availableCash + capexProceeds - capexNeed + (input.netProfit || 0);
 
     let negativeCashSharesIssued = 0;
+    let negativeCashPrice = 0;
     let nextCarriedCash = endingCash;
     let uncountedNegativeCashRaise = 0;
     const isLastYear = index === years.length - 1;
 
     if (endingCash < 0) {
-      const avgPrice = (priorSharePrice + sharePrice) / 2;
+      negativeCashPrice = getNegativeCashPrice(priorSharePrice, sharePrice);
       if (isLastYear) {
         uncountedNegativeCashRaise = -endingCash;
-      } else if (avgPrice > 0) {
-        negativeCashSharesIssued = (-endingCash) / avgPrice;
+      } else {
+        negativeCashSharesIssued = (-endingCash) / negativeCashPrice;
         nextCarriedCash = 0;
       }
     }
@@ -362,6 +399,8 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       capexShares,
       cumulativeCapexShares: priorCapexShares + capexShares,
       endingCash,
+      priorSharePrice,
+      negativeCashPrice,
       negativeCashSharesIssued,
       negativeCashSharesCounted: priorNegShares,
       convertibleShares,
@@ -372,6 +411,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       ceoShares,
       forwardShares,
       netBase,
+      baseShareIncrease,
       fullyDilutedShares,
       sharePrice,
       netProfit: input.netProfit || 0,

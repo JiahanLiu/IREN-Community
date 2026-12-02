@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   CONVERTIBLE_NOTES,
-  DILUTION_START_YEAR,
   LAST_MODELED_YEAR,
   NVIDIA_WARRANTS,
 } from '../constants/dilution';
@@ -138,11 +137,11 @@ describe('capex need', () => {
     },
   });
 
-  it('is 20% of next year’s new per-site data center capex by default', () => {
+  it('is 30% of next year’s new per-site data center capex by default', () => {
     const result = getCapexNeed('2027', years, inputs);
     expect(result.newDcCapex).toBeCloseTo(500);
     expect(result.newGpuCapex).toBe(0);
-    expect(result.need).toBeCloseTo(100);
+    expect(result.need).toBeCloseTo(150);
     expect(result.sites).toEqual([{ id: 'b', name: 'B', newDcCapex: 500, newGpuCapex: 0 }]);
   });
 
@@ -260,10 +259,11 @@ describe('dilution schedule', () => {
       expect(settlement.settlementPrice).toBeCloseTo(pass1.sharePrice);
       expect(settlement.shares).toBeCloseTo(pass1.principalShares);
 
-      years.filter((year) => year >= DILUTION_START_YEAR).forEach((year) => {
+      years.forEach((year) => {
         expect(byYear[year].convertiblePrincipalShares).toBeCloseTo(settlement.shares);
         expect(byYear[year].convertibleShares).toBeCloseTo(settlement.shares);
       });
+      expect(byYear['2025'].fullyDilutedShares).toBeCloseTo(BASE_2025_SHARES + settlement.shares);
       expect(byYear['2026'].fullyDilutedShares).toBeCloseTo(byYear['2026'].netBase + settlement.shares);
 
       const row = byYear['2029'];
@@ -308,6 +308,7 @@ describe('dilution schedule', () => {
       }),
       startingCash: 0,
       notes: [],
+      dcCapexUncoveredPercent: 20,
     });
 
     expect(byYear['2027'].preDilutionPrice).toBeLessThan(0);
@@ -317,7 +318,7 @@ describe('dilution schedule', () => {
     expect(byYear['2027'].endingCash).toBeCloseTo(525 - 10000);
   });
 
-  it('prices a negative-cash raise at the two-year average and counts it from the next year', () => {
+  it('prices a negative-cash raise at the two-year average with each price floored at $1, and counts it from the next year', () => {
     const { byYear } = calculateDilutionSchedule({
       years,
       yearInputs: yearInputsFrom({
@@ -329,8 +330,12 @@ describe('dilution schedule', () => {
       notes: [],
     });
 
-    const avgPrice = (byYear['2025'].sharePrice + byYear['2026'].sharePrice) / 2;
+    expect(byYear['2025'].sharePrice).toBeGreaterThan(1);
+    expect(byYear['2026'].sharePrice).toBeLessThan(0);
+    const avgPrice = (byYear['2025'].sharePrice + 1) / 2;
     expect(byYear['2026'].endingCash).toBeCloseTo(-200);
+    expect(byYear['2026'].priorSharePrice).toBeCloseTo(byYear['2025'].sharePrice);
+    expect(byYear['2026'].negativeCashPrice).toBeCloseTo(avgPrice);
     expect(byYear['2026'].negativeCashSharesIssued).toBeCloseTo(200 / avgPrice);
     expect(byYear['2026'].fullyDilutedShares).toBeCloseTo(
       byYear['2026'].netBase + byYear['2026'].convertibleShares
@@ -339,7 +344,7 @@ describe('dilution schedule', () => {
     expect(byYear['2027'].startingCash).toBe(0);
   });
 
-  it('carries a negative balance when the average price is not positive', () => {
+  it('uses $1 for both prices in the negative-cash average when they are zero or negative', () => {
     const { byYear } = calculateDilutionSchedule({
       years,
       yearInputs: yearInputsFrom({
@@ -351,10 +356,30 @@ describe('dilution schedule', () => {
       notes: [],
     });
 
-    expect(byYear['2026'].negativeCashSharesIssued).toBe(0);
     expect(byYear['2026'].endingCash).toBeCloseTo(-50);
-    expect(byYear['2027'].startingCash).toBeCloseTo(-50);
-    expect(byYear['2027'].negativeCashSharesCounted).toBe(0);
+    expect(byYear['2026'].negativeCashPrice).toBe(1);
+    expect(byYear['2026'].negativeCashSharesIssued).toBeCloseTo(50);
+    expect(byYear['2027'].startingCash).toBe(0);
+    expect(byYear['2027'].negativeCashSharesCounted).toBeCloseTo(50);
+  });
+
+  it('records the base share increase from CY2025 to CY2026 and none after', () => {
+    const { byYear } = calculateDilutionSchedule({
+      years,
+      yearInputs: yearInputsFrom({
+        '2025': { marketCap: BASE_2025_SHARES * 20 },
+        '2026': { marketCap: 5000, netProfit: 0 },
+      }),
+      startingCash: 0,
+      notes: [],
+    });
+
+    expect(byYear['2025'].baseShareIncrease).toBe(0);
+    expect(byYear['2026'].baseShareIncrease).toBeCloseTo(byYear['2026'].netBase - BASE_2025_SHARES);
+    expect(byYear['2026'].baseShareIncrease).toBeGreaterThan(0);
+    ['2027', '2028', '2029', '2030'].forEach((year) => {
+      expect(byYear[year].baseShareIncrease).toBeCloseTo(0);
+    });
   });
 
   it('does not count a CY2030 negative-cash raise', () => {
@@ -374,7 +399,7 @@ describe('dilution schedule', () => {
     expect(byYear['2030'].uncountedNegativeCashRaise).toBeGreaterThan(0);
   });
 
-  it('fixes convertible shares at pass-1 settlement prices and uses that count from 2026 on', () => {
+  it('fixes convertible shares at pass-1 settlement prices and uses that count from 2025 on', () => {
     const notes = [{
       ...coveredNote,
       principal: 0,
@@ -413,9 +438,13 @@ describe('dilution schedule', () => {
     expect(convertibles[1].shares).toBeCloseTo(expected[1].shares);
 
     const fixedTotal = convertibles.reduce((sum, entry) => sum + entry.shares, 0);
-    years.filter((year) => year >= DILUTION_START_YEAR).forEach((year) => {
+    years.forEach((year) => {
       expect(byYear[year].convertibleShares).toBeCloseTo(fixedTotal);
     });
-    expect(byYear['2025'].convertibleShares).toBe(0);
+    const row2025 = byYear['2025'];
+    expect(row2025.fullyDilutedShares).toBeCloseTo(BASE_2025_SHARES + fixedTotal);
+    expect(row2025.sharePrice).toBeCloseTo(row2025.marketCap / row2025.fullyDilutedShares);
+    expect(row2025.cumulativeWarrantShares).toBe(0);
+    expect(row2025.ceoShares).toBe(0);
   });
 });

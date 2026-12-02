@@ -549,6 +549,33 @@
   -moz-appearance: textfield;
 }
 
+.inline-number-fields {
+  display: flex;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.inline-number-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.inline-number-field label {
+  white-space: nowrap;
+}
+
+.inline-number-field input {
+  flex: 1;
+  min-width: 0;
+}
+
+.dilution-price {
+  color: #495057;
+}
+
 .input-with-unit {
   display: flex;
   gap: 0.5rem;
