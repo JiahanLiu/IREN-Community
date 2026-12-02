@@ -459,7 +459,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
   let priorPrincipalShares = 0;
   let priorNegShares = 0;
   let priorSharePrice = 0;
-  let priorStartPrice = 0;
   let priorNetBase = null;
   let cumulativeWarrantShares = 0;
   let encumberedDc = 0;
@@ -513,7 +512,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         cumulativeCapexShares: 0,
         endingCash: 0,
         priorSharePrice: 0,
-        startPrice: 0,
         dilutionPrice: 0,
         negativeCashPrice: 0,
         negativeCashSharesIssued: 0,
@@ -535,7 +533,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         valuation: attachValuation(input, fullyDilutedShares, sharePrice),
       };
       priorSharePrice = sharePrice;
-      priorStartPrice = getActualDilutionPrice(year) || sharePrice;
       return;
     }
 
@@ -595,7 +592,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       : displayNeed - capexFundedByCash - capexFundedByProfit;
     const actualDilutionPrice = getActualDilutionPrice(year);
 
-    const startPrice = priorStartPrice;
     let convertibleShares = 0;
     let convertiblePremiumShares = 0;
     let convertiblePrincipalShares = 0;
@@ -616,7 +612,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         if (capexPrice > 0) capexShares = capexGap / capexPrice;
       } else {
         const solved = solveCapexDilution({
-          startPrice,
+          startPrice: priorSharePrice,
           capexGap,
           upperPrice: preDilutionPrice,
           priceAfter: (shares) => solveSharePrice(equityValue, otherShares + shares, notes).sharePrice,
@@ -646,7 +642,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
         if (capexPrice > 0) capexShares = capexGap / capexPrice;
       } else {
         const solved = solveCapexDilution({
-          startPrice,
+          startPrice: priorSharePrice,
           capexGap,
           upperPrice: preDilutionPrice,
           priceAfter: (shares) => {
@@ -663,7 +659,7 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
 
     const capexProceeds = capexPrice > 0 ? capexGap : 0;
     const endingCash = availableCash + capexProceeds - capexNeed + (input.netProfit || 0);
-    const dilutionPrice = actualDilutionPrice || getAverageDilutionPrice(startPrice, sharePrice);
+    const dilutionPrice = actualDilutionPrice || getAverageDilutionPrice(priorSharePrice, sharePrice);
 
     let negativeCashSharesIssued = 0;
     let negativeCashPrice = 0;
@@ -736,7 +732,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
       cumulativeCapexShares: priorCapexShares + capexShares,
       endingCash,
       priorSharePrice,
-      startPrice,
       dilutionPrice,
       negativeCashPrice,
       negativeCashSharesIssued,
@@ -763,7 +758,6 @@ const runSchedule = (years, yearInputs, startingCash, convertibleMode, capexPerc
     priorPrincipalShares += principalShares;
     priorNegShares += negativeCashSharesIssued;
     priorSharePrice = sharePrice;
-    priorStartPrice = actualDilutionPrice || sharePrice;
   });
 
   return byYear;

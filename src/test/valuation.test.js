@@ -4,12 +4,12 @@ import { calculateDefaultYearlyValuations } from '../model/dilution';
 import { calculateValuation } from '../model/valuation';
 
 const GOLDEN = {
-  '2025': { sharePrice: 14.926650778181433, marketCap: 6790.582804791267, annualRevenue: 764.31, earnings: 381.2383065717098, activeMW: 42.72727272727273 },
-  '2026': { sharePrice: -7.4223586526119085, marketCap: -3935.8421202568165, annualRevenue: 972.906202, earnings: 361.44153821484474, activeMW: 324.9102968682747 },
-  '2027': { sharePrice: 85.28641372189638, marketCap: 50772.61760288627, annualRevenue: 8051.2710883, earnings: 3015.4704635860653, activeMW: 829.4557514137292 },
-  '2028': { sharePrice: 175.8656101345471, marketCap: 119296.51716497043, annualRevenue: 21074.138879, earnings: 9453.885430284574, activeMW: 1829.455751413729 },
-  '2029': { sharePrice: 330.7840404644552, marketCap: 226864.6238391068, annualRevenue: 45707.47221232, earnings: 22085.058213300796, activeMW: 2756.1224180803956 },
-  '2030': { sharePrice: 416.7908015258034, marketCap: 288977.35321121477, annualRevenue: 66907.47221228, earnings: 32955.72924168932, activeMW: 3289.455751413729 },
+  '2025': { sharePrice: 14.963694307177322, marketCap: 6790.582804791267, annualRevenue: 764.31, earnings: 381.2383065717098, activeMW: 42.72727272727273 },
+  '2026': { sharePrice: -7.4381561306484985, marketCap: -3935.8421202568165, annualRevenue: 972.906202, earnings: 361.44153821484474, activeMW: 324.9102968682747 },
+  '2027': { sharePrice: 80.51609022419473, marketCap: 50772.61760288627, annualRevenue: 8051.2710883, earnings: 3015.4704635860653, activeMW: 829.4557514137292 },
+  '2028': { sharePrice: 166.1399953382598, marketCap: 119296.51716497043, annualRevenue: 21074.138879, earnings: 9453.885430284574, activeMW: 1829.455751413729 },
+  '2029': { sharePrice: 312.6803123944964, marketCap: 226864.6238391068, annualRevenue: 45707.47221232, earnings: 22085.058213300796, activeMW: 2756.1224180803956 },
+  '2030': { sharePrice: 394.21332847474685, marketCap: 288977.35321121477, annualRevenue: 66907.47221228, earnings: 32955.72924168932, activeMW: 3289.455751413729 },
 };
 
 describe('default scenario valuations', () => {

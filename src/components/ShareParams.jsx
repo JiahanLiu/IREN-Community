@@ -132,9 +132,8 @@ const DilutionMethod = () => (
       {START_YEAR_REMAINING_MONTHS}/{MONTHS_PER_YEAR} of CY2026’s own DC and GPU, plus the{' '}
       {100 - DC_CAPEX_ONLINE_YEAR_PERCENT}% share of CY2027 DC. Capex shortfall is issued as new shares at
       the average of last year’s price and this year’s final share price, each floored at ${DILUTION_PRICE_FLOOR}.
-      Last year’s price is the prior year’s actual ATM average when one exists (CY2026), otherwise the prior
-      year’s modeled share price. This year’s price is the final price after the new shares. Negative-cash
-      raises use the same price.
+      Last year’s price is the prior year’s modeled share price, so a negative CY2026 price counts as $1.
+      This year’s price is the final price after the new shares. Negative-cash raises use the same price.
     </p>
     <DilutionFlow />
   </div>
@@ -318,9 +317,6 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
 
   const nextYear = String(Number(row.year) + 1);
   const priorYear = String(Number(row.year) - 1);
-  const startLabel = (ACTUAL_DILUTION_PRICES[priorYear] || 0) > 0
-    ? `${formatScenarioName(priorYear)} actual ATM`
-    : `${formatScenarioName(priorYear)} modeled`;
   const partialYear = row.capexRemainingMonths < MONTHS_PER_YEAR;
   const monthsFactor = partialYear ? ` × ${row.capexRemainingMonths}/${MONTHS_PER_YEAR}` : '';
 
@@ -424,7 +420,7 @@ const DilutionSteps = ({ row, convertibles, principalSettlements, pass1ByYear })
       )}
       {!(row.actualDilutionPrice > 0) && (
         <div>
-          Dilution Price = (max({formatPrice(row.startPrice)} {startLabel}, {formatPrice(DILUTION_PRICE_FLOOR)}) + max({formatPrice(row.sharePrice)}, {formatPrice(DILUTION_PRICE_FLOOR)})) / 2 = {formatPrice(row.dilutionPrice)}
+          Dilution Price = (max({formatPrice(row.priorSharePrice)} {formatScenarioName(priorYear)}, {formatPrice(DILUTION_PRICE_FLOOR)}) + max({formatPrice(row.sharePrice)} {formatScenarioName(row.year)}, {formatPrice(DILUTION_PRICE_FLOOR)})) / 2 = {formatPrice(row.dilutionPrice)}
         </div>
       )}
       <div>
